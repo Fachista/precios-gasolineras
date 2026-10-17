@@ -106,26 +106,24 @@ export function getMyFuel(profile, refills) {
   return c.Diesel > c.Gas95 ? 'Diesel' : 'Gas95';
 }
 
-/** Veredicto PERSONAL: solo con el carburante que usa el coche. */
-export function getVerdict({ ev95, evDi, tr95, trDi, pos95, posDi, numStations, historyDays, myFuel = 'Gas95', placeTxt = '' }) {
+/** Veredicto PERSONAL: solo con el carburante que usa el coche.
+ *  Devuelve un titular y una frase muy corta (la cifra ya se ve en grande). */
+export function getVerdict({ ev95, evDi, tr95, trDi, historyDays, myFuel = 'Gas95' }) {
   const isDi = myFuel === 'Diesel';
-  const ev = isDi ? evDi : ev95, tr = isDi ? trDi : tr95, pos = isDi ? posDi : pos95;
-  const name = isDi ? 'El diésel' : 'La gasolina 95';
-  const isTop = numStations > 1 && pos > 0 && pos <= 2;
-  const topPart = isTop ? ` Además, es de las más baratas ${placeTxt}.` : '';
-  if (historyDays < 1) return { level: 'neutral', title: 'Sin datos', reason: 'Aún no tenemos precios de esta gasolinera.' };
+  const ev = isDi ? evDi : ev95, tr = isDi ? trDi : tr95;
+  if (historyDays < 1) return { level: 'neutral', title: 'Sin datos todavía', short: 'Aún no hay precios de esta gasolinera' };
   if (ev && ev.avg != null && ev.price != null) {
     const cts = fmt(round(Math.abs(ev.price - ev.avg) * 100, 1), 1).replace(/,0$/, '');
-    if (ev.cheap) return { level: 'good', title: 'ECHA AHORA', reason: `${name} está a ${fmt(ev.price)} €, en su mínimo de los últimos 30 días.${topPart}` };
-    if (ev.price > ev.avg) return { level: 'bad', title: 'MEJOR ESPERA', reason: `${name} está a ${fmt(ev.price)} €, ${cts} cts por encima de su media de 30 días (${fmt(ev.avg)} €). Suele bajar en los próximos días.` };
-    return { level: 'warn', title: 'PUEDES ESPERAR', reason: `${name} está a ${fmt(ev.price)} €, ${cts} cts por debajo de su media de 30 días, pero no en su mínimo (${fmt(ev.min)} €). Si tienes prisa puedes echar; si no, quizá baje algo más.${topPart}` };
+    if (ev.cheap) return { level: 'good', title: 'Buen momento para repostar', short: 'Lo más barato en 30 días' };
+    if (ev.price > ev.avg) return { level: 'bad', title: 'Mejor espera', short: `${cts} cts por encima de la media del mes` };
+    return { level: 'warn', title: 'Puedes esperar', short: `${cts} cts por debajo de la media del mes` };
   }
   if (historyDays >= 2 && tr) {
-    if (tr.diff > 0) return { level: 'bad', title: 'MEJOR ESPERA', reason: `${name} subió respecto al último dato. Si puedes, espera a que baje.` };
-    if (tr.diff < 0) return { level: 'good', title: 'BUEN MOMENTO', reason: `${name} bajó respecto al último dato.${topPart}` };
-    return { level: 'warn', title: 'PRECIO ESTABLE', reason: 'Sin cambios respecto al último dato. Faltan días de histórico para un veredicto fiable.' };
+    if (tr.diff > 0) return { level: 'bad', title: 'Mejor espera', short: 'Ha subido desde el último dato' };
+    if (tr.diff < 0) return { level: 'good', title: 'Buen momento', short: 'Ha bajado desde el último dato' };
+    return { level: 'warn', title: 'Precio estable', short: 'Sin cambios desde el último dato' };
   }
-  return { level: 'warn', title: 'PUEDES ESPERAR', reason: 'Solo tenemos un día de datos. Pronto podremos darte un veredicto más completo.' };
+  return { level: 'neutral', title: 'Recién añadida', short: 'Con unos días más de datos te diremos si conviene' };
 }
 
 export function carConfig(profile) {

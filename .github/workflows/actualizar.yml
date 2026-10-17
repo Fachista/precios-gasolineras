@@ -1,8 +1,8 @@
 name: Actualizar precios y publicar
 
 # Tres veces al día (hora UTC; en España +1/+2 h) descarga los precios, guarda
-# el histórico, envía los avisos y publica la web. También se publica al
-# subir cambios de la web.
+# el histórico, envía los avisos y publica la web en Firebase Hosting
+# (https://precios-gasolineras.web.app). También se publica al subir cambios.
 on:
   schedule:
     - cron: '30 5 * * *'
@@ -19,7 +19,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: pages
+  group: publicar
   cancel-in-progress: false
 
 jobs:
@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 30
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: https://precios-gasolineras.web.app/
     steps:
       - uses: actions/checkout@v4
 
@@ -47,21 +47,20 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
-          SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+          SITE_URL: https://precios-gasolineras.web.app/
         run: python job/update.py ${{ github.event_name == 'push' && '--no-email' || '' }}
 
-      - name: Versionar ficheros (evita que el navegador mezcle versiones)
-        run: |
-          V=${GITHUB_SHA::8}
-          sed -i "s/__V__/$V/g" site/index.html site/sw.js
-          find site/js -name '*.js' -exec sed -i -E "s#(['\"])(\.{1,2}/[^'\"]+\.js)\1#\1\2?v=$V\1#g" {} +
+      - name: Publicar en Firebase Hosting
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: python job/deploy_hosting.py
 
+      # La dirección antigua (github.io) redirige a la nueva
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site
-      - id: deployment
-        uses: actions/deploy-pages@v4
+          path: redirect
+      - uses: actions/deploy-pages@v4
 
       - name: Mantener activa la programación
         # GitHub desactiva las tareas programadas de repos sin actividad en 60 días

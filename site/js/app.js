@@ -1,14 +1,17 @@
-// Arranque, sesión y navegación entre pantallas (#/, #/gasolineras, #/ajustes, #/usuarios).
+// Arranque, sesión y navegación (#/, #/evolucion, #/repostajes, #/gasolineras,
+// #/ajustes, #/usuarios, #/invitacion/<código>).
 import { FIREBASE } from './config.js';
 import { S, resetData, loadAll, loadPrices, refreshLive, errMsg } from './store.js';
 import { LOGO } from './icons.js';
-import { esc } from './util.js';
-import { hideTip } from './charts.js';
-import { renderPanel, refreshPanelLive, resetPanelState } from './views/panel.js';
+import { esc, applyTheme } from './util.js';
+import { hideTip, initTooltips } from './charts.js';
+import { renderHome, resetHome } from './views/home.js';
+import { renderTrends } from './views/trends.js';
+import { renderRefills } from './views/refills.js';
 import { renderStations } from './views/stations.js';
 import { renderSettings } from './views/settings.js';
 import { renderAdmin } from './views/admin.js';
-import { renderLogin, renderMustChange, renderNoAccess, renderNotConfigured } from './views/auth.js';
+import { renderLogin, renderMustChange, renderNoAccess, renderNotConfigured, authShell } from './views/auth.js';
 import { renderInvite } from './views/invite.js';
 
 const root = document.getElementById('app');
@@ -16,8 +19,10 @@ const BOOT = `<div class="boot">${LOGO}</div>`;
 const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname);
 let page = '';
 let routeSeq = 0, authSeq = 0;
-let pendingAnchor = null;
 let lastLive = 0;
+
+applyTheme();
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { applyTheme(); if (S.loaded) route(); });
 
 async function boot() {
   try {
@@ -25,30 +30,26 @@ async function boot() {
     if (FIREBASE.apiKey && !wantDemo) S.backend = await (await import('./backend-firebase.js')).createFirebaseBackend();
     else if (wantDemo) S.backend = await (await import('./backend-demo.js')).createDemoBackend();
     else { renderNotConfigured(root); return; }
-  } catch (e) {
-    root.innerHTML = `<div class="auth"><div class="auth-card"><div class="note err">No se pudo iniciar la web: ${esc(e.message)}. Comprueba tu conexión y recarga.</div></div></div>`;
+  } catch {
+    root.innerHTML = authShell('<p class="note err">No se pudo abrir la web. Revisa tu conexión y recarga.</p>');
     return;
   }
+  initTooltips();
   S.backend.onAuth(onUser);
   addEventListener('hashchange', route);
 }
 
 async function onUser(u) {
-  // Durante el alta por invitación la sesión cambia a mitad del proceso: se
-  // espera a que termine para no mostrar "sin acceso" un instante.
+  // Durante el alta por invitación la sesión cambia a mitad del proceso
   if (S.registering) { S.user = u; return; }
   const seq = ++authSeq;
   resetData();
-  resetPanelState();
+  resetHome();
   S.user = u;
   if (!u) { route(); return; }
   root.innerHTML = BOOT;
-  try {
-    S.access = await S.backend.getAccess(u.uid);
-  } catch {
-    if (seq === authSeq) renderNoAccess(root, 'error');
-    return;
-  }
+  try { S.access = await S.backend.getAccess(u.uid); }
+  catch { if (seq === authSeq) renderNoAccess(root, 'error'); return; }
   if (seq === authSeq) route();
 }
 
@@ -57,13 +58,12 @@ async function route() {
   const seq = ++routeSeq;
   hideTip();
   closeMenu();
+  document.querySelectorAll('.sheet-bg').forEach(s => s.remove());
+  document.documentElement.style.overflow = '';
   const h = location.hash.replace(/^#/, '') || '/';
   if (h.startsWith('/invitacion/')) {
     page = 'invite';
-    await renderInvite(root, h.slice('/invitacion/'.length), async who => {
-      location.replace('#/gasolineras');
-      await onUser(who);
-    });
+    await renderInvite(root, h.slice('/invitacion/'.length), async who => { location.replace('#/gasolineras'); await onUser(who); });
     return;
   }
   if (!S.user) { page = 'login'; renderLogin(root); return; }
@@ -74,56 +74,56 @@ async function route() {
   if (!S.loaded) {
     root.innerHTML = BOOT;
     try { await loadAll(); } catch (e) {
-      if (seq === routeSeq) root.innerHTML = `<div class="auth"><div class="auth-card"><div class="note err">${errMsg(e)}</div><div class="alt"><button class="btn btn-soft" onclick="location.reload()">Reintentar</button></div></div></div>`;
+      if (seq === routeSeq) root.innerHTML = authShell(`<p class="note err">${errMsg(e)}</p><div class="alt"><button class="btn secondary" onclick="location.reload()">Reintentar</button></div>`);
       return;
     }
     if (seq !== routeSeq) return;
   }
-  if (h.startsWith('/gasolineras')) { page = 'stations'; await renderStations(root); return; }
-  if (h.startsWith('/ajustes')) { page = 'settings'; renderSettings(root); window.scrollTo(0, 0); return; }
-  if (h.startsWith('/usuarios')) { page = 'admin'; await renderAdmin(root); return; }
+  window.scrollTo(0, 0);
+  if (h.startsWith('/gasolineras')) { page = 'gasolineras'; await renderStations(root); return; }
+  if (h.startsWith('/ajustes')) { page = 'ajustes'; renderSettings(root); return; }
+  if (h.startsWith('/usuarios')) { page = 'usuarios'; await renderAdmin(root); return; }
   if (!S.profile?.main) { location.replace('#/gasolineras'); return; }
-  try { await loadPrices(); } catch (e) { root.innerHTML = `<div class="wrap"><div class="note err" style="margin-top:40px">${errMsg(e)}</div></div>`; return; }
+  try { await loadPrices(); } catch (e) { root.innerHTML = authShell(`<p class="note err">${errMsg(e)}</p>`); return; }
   if (seq !== routeSeq) return;
-  page = 'panel';
-  renderPanel(root);
-  watchSections();
-  if (pendingAnchor) { const a = pendingAnchor; pendingAnchor = null; requestAnimationFrame(() => document.getElementById(a)?.scrollIntoView({ block: 'start' })); }
-  else window.scrollTo(0, 0);
+  if (h.startsWith('/evolucion')) { page = 'evolucion'; renderTrends(root); }
+  else if (h.startsWith('/repostajes')) { page = 'repostajes'; renderRefills(root); }
+  else { page = 'hoy'; renderHome(root); }
   if (!S.live && !S.liveBusy) liveUpdate();
 }
 
+/** Precio de ahora mismo: al llegar, se repinta Hoy/Evolución sin molestar. */
 function liveUpdate() {
   lastLive = Date.now();
-  refreshLive(() => { if (page === 'panel' && document.getElementById('resumen')) { refreshPanelLive(); watchSections(); } });
+  refreshLive(() => {
+    document.getElementById('liveDot')?.classList.toggle('on', S.liveBusy);
+    if (S.liveBusy || document.querySelector('.sheet-bg')) return;
+    const y = window.scrollY;
+    if (page === 'hoy') renderHome(root);
+    else if (page === 'evolucion') renderTrends(root);
+    else return;
+    window.scrollTo(0, y);
+  });
 }
 
-// Al volver a la app tras un rato (p. ej. abierta como app en el móvil), precios frescos
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && page === 'panel' && !S.liveBusy && Date.now() - lastLive > 10 * 60 * 1000) liveUpdate();
+  if (document.visibilityState === 'visible' && (page === 'hoy' || page === 'evolucion') && !S.liveBusy && Date.now() - lastLive > 10 * 60 * 1000) liveUpdate();
 });
 
 // ---------------------------------------------------------------------------
-// Navegación, menú de usuario y salir
+// Menú de cuenta y salir
 // ---------------------------------------------------------------------------
 function closeMenu() {
   const um = document.getElementById('um');
-  if (um) { um.classList.remove('open'); um.querySelector('.um-btn')?.setAttribute('aria-expanded', 'false'); }
+  if (um) { um.classList.remove('open'); um.querySelector('.avatar')?.setAttribute('aria-expanded', 'false'); }
 }
 
 document.addEventListener('click', async e => {
-  const goto = e.target.closest('[data-goto]');
-  if (goto) {
-    const id = goto.dataset.goto;
-    if (page === 'panel') { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-    else pendingAnchor = id === 'resumen' ? null : id;
-    return;
-  }
-  const umBtn = e.target.closest('.um-btn');
-  if (umBtn) {
-    const um = umBtn.parentElement, open = !um.classList.contains('open');
+  const av = e.target.closest('.avatar');
+  if (av) {
+    const um = av.parentElement, open = !um.classList.contains('open');
     um.classList.toggle('open', open);
-    umBtn.setAttribute('aria-expanded', String(open));
+    av.setAttribute('aria-expanded', String(open));
     return;
   }
   if (e.target.closest('[data-act="logout"]')) {
@@ -132,24 +132,13 @@ document.addEventListener('click', async e => {
     history.replaceState(null, '', location.pathname + location.search);
     return;
   }
-  if (!e.target.closest('.um-menu')) closeMenu();
+  if (!e.target.closest('.menu')) closeMenu();
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
-
-/** Resalta en la barra la sección que se está viendo. */
-let io = null;
-function watchSections() {
-  io?.disconnect();
-  if (!('IntersectionObserver' in window)) return;
-  const links = {};
-  document.querySelectorAll('.n-links a[data-goto]').forEach(a => { links[a.dataset.goto] = a; });
-  io = new IntersectionObserver(entries => entries.forEach(en => {
-    if (!en.isIntersecting) return;
-    Object.values(links).forEach(l => l.classList.remove('here'));
-    links[en.target.id]?.classList.add('here');
-  }), { rootMargin: '-45% 0px -50% 0px' });
-  Object.keys(links).forEach(id => { const el = document.getElementById(id); if (el) io.observe(el); });
-}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeMenu();
+  // Filas tocables: también con el teclado
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[role="button"][tabindex]')) { e.preventDefault(); e.target.click(); }
+});
 
 // Aviso si una extensión de modo oscuro repinta la web (le quita los colores)
 setTimeout(() => {
@@ -157,7 +146,7 @@ setTimeout(() => {
   if ((de.hasAttribute('data-darkreader-mode') || de.hasAttribute('data-darkreader-scheme') || document.querySelector('style.darkreader')) && !document.querySelector('.darkwarn')) {
     const w = document.createElement('div');
     w.className = 'darkwarn';
-    w.textContent = 'La extensión Dark Reader está cambiando los colores de la web. Desactívala para este sitio (icono de la extensión → desactivar para este sitio).';
+    w.textContent = 'Dark Reader está cambiando los colores. Desactívalo para esta web: la web ya tiene modo oscuro.';
     document.body.appendChild(w);
   }
 }, 1500);
@@ -168,3 +157,4 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !isLocal) 
 }
 
 boot();
+export { esc };

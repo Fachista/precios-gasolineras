@@ -10,7 +10,7 @@ Las cuentas creadas sin invitación no pueden ver nada y el proceso automático 
 
 | Pieza | Dónde | Qué hace |
 |---|---|---|
-| Web (`site/`) | GitHub Pages | HTML + JS sin compilar. Precio en vivo del Ministerio; mapa con Leaflet + OpenStreetMap. |
+| Web (`site/`) | Firebase Hosting: https://precios-gasolineras.web.app | HTML + JS sin compilar (`job/deploy_hosting.py`). Tema claro/oscuro automático. La antigua dirección de GitHub Pages redirige aquí (`redirect/`). |
 | Datos y cuentas | Firebase (plan gratuito Spark) | Authentication (email + contraseña) y Realtime Database. |
 | Proceso automático (`job/update.py`) | GitHub Actions, 3 veces al día | Catálogo del buscador, histórico de precios, avisos por email y bajas. |
 | Reglas (`database.rules.json`) | Firebase | Garantizan que nadie lee ni toca los datos de otro. |

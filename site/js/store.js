@@ -1,4 +1,4 @@
-// Estado de la aplicación, carga de datos y cálculo del panel.
+// Estado de la aplicación, carga de datos, modelo calculado y armazón común.
 import { todayISO, addDays, esc, initials, stationLabel, niceName } from './util.js';
 import { icon, LOGO } from './icons.js';
 import { APP_NAME } from './config.js';
@@ -25,12 +25,13 @@ export function resetData() {
 }
 
 export const stationIds = () => Object.keys(S.profile?.stations || {});
+const byDate = (a, x) => (a.date < x.date ? -1 : a.date > x.date ? 1 : 0);
 
 export async function loadAll() {
   const uid = S.user.uid, b = S.backend;
   const [profile, refills, meta] = await Promise.all([b.getProfile(uid), b.getRefills(uid), b.getMeta().catch(() => ({}))]);
   S.profile = profile || {};
-  S.refills = refills.map(A.withLiters).sort((a, x) => (a.date < x.date ? -1 : a.date > x.date ? 1 : 0));
+  S.refills = refills.map(A.withLiters).sort(byDate);
   S.meta = meta;
   await loadPrices();
   S.loaded = true;
@@ -47,7 +48,18 @@ export async function loadPrices() {
 }
 
 export async function reloadRefills() {
-  S.refills = (await S.backend.getRefills(S.user.uid)).map(A.withLiters).sort((a, x) => (a.date < x.date ? -1 : 1));
+  S.refills = (await S.backend.getRefills(S.user.uid)).map(A.withLiters).sort(byDate);
+}
+
+/** Guarda cambios del perfil y los refleja en memoria ('a/b' = ruta anidada). */
+export async function saveProfile(patch) {
+  await S.backend.saveProfile(S.user.uid, patch);
+  for (const [k, v] of Object.entries(patch)) {
+    const ks = k.split('/');
+    let cur = S.profile;
+    for (let i = 0; i < ks.length - 1; i++) cur = cur[ks[i]] ??= {};
+    if (v === null) delete cur[ks[ks.length - 1]]; else cur[ks[ks.length - 1]] = v;
+  }
 }
 
 /** Precio de ahora mismo (Ministerio) + últimos días de gasolineras nuevas. */
@@ -55,11 +67,7 @@ export async function refreshLive(onChange) {
   const sts = S.profile?.stations || {};
   if (!Object.keys(sts).length) return;
   S.liveBusy = true; onChange?.();
-  try {
-    S.live = await livePrices(sts);
-  } catch { /* sin conexión con el Ministerio: se queda el último dato guardado */ }
-  // Gasolineras recién añadidas: el proceso automático aún no ha preparado su
-  // histórico; mientras tanto se traen sus últimos 31 días desde aquí.
+  try { S.live = await livePrices(sts); } catch { /* se queda el último dato guardado */ }
   const today = todayISO();
   const pending = Object.keys(sts).filter(id => !S.stMeta[id]?.histFrom && Object.keys(S.prices[id] || {}).length < 20);
   const byMun = {};
@@ -71,9 +79,9 @@ export async function refreshLive(onChange) {
 }
 
 // ---------------------------------------------------------------------------
-// Modelo del panel: todo lo que se pinta, calculado de una vez
+// Modelo: todo lo que muestran Hoy, Evolución y Repostajes
 // ---------------------------------------------------------------------------
-export function panelModel() {
+export function model() {
   const today = todayISO();
   const p = S.profile || {};
   const sts = p.stations || {};
@@ -89,65 +97,66 @@ export function panelModel() {
   const rows = rowsById[main] || [];
   const names = Object.fromEntries(ids.map(id => [id, stationLabel(sts[id], sts)]));
   const muns = new Set(ids.map(id => sts[id].mun).filter(Boolean));
-  const placeTxt = muns.size === 1 ? `de ${[...muns][0]}` : 'de las que sigues';
-  const placeShort = muns.size === 1 ? [...muns][0] : 'tus gasolineras';
-
-  // Último precio de cada gasolinera (si es reciente) para el ranking
+  const place = muns.size === 1 ? [...muns][0] : null;
   const latest = {};
   const recent = addDays(today, -2);
   for (const id of ids) {
     const last = rowsById[id][rowsById[id].length - 1];
     if (last && last.date >= recent) latest[id] = last;
   }
-  const r95 = A.ranking(latest, 'g', main), rDi = A.ranking(latest, 'd', main);
+  const myFuel = A.getMyFuel(p, S.refills);
+  const k = A.FK[myFuel];
   const ev95 = A.testCheap(rows, 'g', today), evDi = A.testCheap(rows, 'd', today);
   const tr95 = A.priceTrend(rows, 'g'), trDi = A.priceTrend(rows, 'd');
-  const myFuel = A.getMyFuel(p, S.refills);
-  const verdict = A.getVerdict({
-    ev95, evDi, tr95, trDi, pos95: r95.pos, posDi: rDi.pos, numStations: Math.max(r95.n, rDi.n),
-    historyDays: rows.length, myFuel, placeTxt,
-  });
+  const r95 = A.ranking(latest, 'g', main), rDi = A.ranking(latest, 'd', main);
+  const verdict = A.getVerdict({ ev95, evDi, tr95, trDi, historyDays: rows.length, myFuel });
   const car = A.carConfig(p);
-  const rowsFor = r => rowsById[r.station] || rows;
-  const stats = A.refillStats(S.refills, rowsFor, today);
-  const last = rows[rows.length - 1] || null;
+  const stats = A.refillStats(S.refills, r => rowsById[r.station] || rows, today);
   return {
-    today, main, mainSt: sts[main], ids, sts, rowsById, rows, names, placeTxt, placeShort,
-    latest, r95, rDi, ev95, evDi, tr95, trDi, myFuel, verdict, car, stats, last,
+    today, main, mainSt: sts[main], ids, sts, rowsById, rows, names, place, latest, myFuel, k,
+    ev: k === 'g' ? ev95 : evDi, tr: k === 'g' ? tr95 : trDi, rank: k === 'g' ? r95 : rDi,
+    verdict, car, stats, last: rows[rows.length - 1] || null,
     estimate: A.fuelEstimate(S.refills, car, myFuel, today),
     vsOthers: A.savingsVsOthers(S.refills, rowsById, main),
     spend: A.spendSummary(S.refills, today),
-    histPending: ids.some(id => !S.stMeta[id]?.histFrom),
   };
 }
 
 // ---------------------------------------------------------------------------
-// Barra de navegación
+// Armazón: cabecera + pestañas (abajo en el móvil, arriba en el ordenador)
 // ---------------------------------------------------------------------------
-export function navHtml(page) {
+const TABS = [
+  ['hoy', '#/', 'hoy', 'Hoy'],
+  ['evolucion', '#/evolucion', 'grafico', 'Evolución'],
+  ['repostajes', '#/repostajes', 'surtidor', 'Repostajes'],
+  ['gasolineras', '#/gasolineras', 'pin', 'Gasolineras'],
+];
+
+export function shell(page, content) {
   const m = S.access?.member || {};
   const name = S.profile?.name || m.name || '';
-  const onPanel = page === 'panel';
-  const links = onPanel
-    ? `<span class="sync${S.liveBusy ? ' on' : ''}" id="syncBadge" role="status" aria-live="polite"><span class="dot"></span><span class="t">Actualizando precios…</span></span>
-       <a href="#/" data-goto="precios">Precios</a><a href="#/" data-goto="historico">Evolución</a><a href="#/" data-goto="comparativa">Comparativa</a>
-       <a class="n-cta" href="#/" data-goto="repostajes">Anotar repostaje</a>`
-    : `<a href="#/">${icon('panel', 15)}Mi panel</a>`;
-  return `<nav class="topnav"><div class="nav-in">
-    <a class="n-logo" href="#/" data-goto="resumen">${LOGO}<span class="n-name">${esc(APP_NAME)}</span></a>
-    <div class="n-links">${links}</div>
-    <div class="um" id="um">
-      <button type="button" class="um-btn" aria-haspopup="true" aria-expanded="false" aria-label="Menú de usuario">${esc(initials(name, S.user?.email))}</button>
-      <div class="um-menu" role="menu">
-        <div class="um-head"><b>${esc(name || 'Tu cuenta')}</b><span>${esc(S.user?.email || '')}</span></div>
-        <a href="#/" role="menuitem">${icon('panel', 16)}Mi panel</a>
-        <a href="#/gasolineras" role="menuitem">${icon('pin', 16)}Mis gasolineras</a>
-        <a href="#/ajustes" role="menuitem">${icon('ajustes', 16)}Ajustes</a>
-        ${S.access?.isAdmin ? `<a href="#/usuarios" role="menuitem">${icon('usuarios', 16)}Usuarios</a>` : ''}
-        <button type="button" class="danger" data-act="logout" role="menuitem">${icon('salir', 16)}Cerrar sesión</button>
+  // Dos copias: dentro de la cabecera (ordenador) y suelta abajo (móvil). La
+  // de abajo no puede ir dentro de la cabecera: su desenfoque la "atraparía".
+  const links = TABS.map(([id, href, ic, label]) =>
+    `<a class="tab${id === page ? ' on' : ''}" href="${href}"${id === page ? ' aria-current="page"' : ''}>${icon(ic, 22)}<span>${label}</span></a>`).join('');
+  const has = !!S.profile?.main;
+  document.body.classList.toggle('has-tabs', has);
+  return `<header class="top"><div class="top-in">
+    <a class="brand" href="#/">${LOGO}<span>${esc(APP_NAME)}</span></a>
+    ${has ? `<nav class="tabs desk" aria-label="Secciones">${links}</nav>` : ''}
+    <div class="end">
+      <span class="live${S.liveBusy ? ' on' : ''}" id="liveDot" title="Actualizando precios" aria-hidden="true"></span>
+      <div class="um" id="um">
+        <button type="button" class="avatar" aria-haspopup="true" aria-expanded="false" aria-label="Tu cuenta">${esc(initials(name, S.user?.email))}</button>
+        <div class="menu" role="menu">
+          <div class="menu-head"><b>${esc(name || 'Tu cuenta')}</b><span>${esc(S.user?.email || '')}</span></div>
+          <a href="#/ajustes" role="menuitem">${icon('ajustes', 18)}Ajustes</a>
+          ${S.access?.isAdmin ? `<a href="#/usuarios" role="menuitem">${icon('usuarios', 18)}Usuarios</a>` : ''}
+          <button type="button" data-act="logout" role="menuitem">${icon('salir', 18)}Cerrar sesión</button>
+        </div>
       </div>
     </div>
-  </div></nav>`;
+  </div></header>${content}${has ? `<nav class="tabs mob" aria-label="Secciones">${links}</nav>` : ''}`;
 }
 
 /** Mensajes de error comprensibles. */
@@ -158,22 +167,22 @@ export function errMsg(e) {
     'auth/wrong-password': 'Email o contraseña incorrectos.',
     'auth/user-not-found': 'Email o contraseña incorrectos.',
     'auth/invalid-login-credentials': 'Email o contraseña incorrectos.',
-    'auth/too-many-requests': 'Demasiados intentos seguidos. Espera unos minutos y vuelve a probar.',
+    'auth/too-many-requests': 'Demasiados intentos. Espera unos minutos.',
     'auth/network-request-failed': 'Sin conexión. Revisa tu internet.',
     'auth/invalid-email': 'Ese email no es válido.',
     'auth/missing-email': 'Escribe tu email.',
     'auth/user-disabled': 'Esta cuenta está desactivada.',
-    'auth/weak-password': 'La contraseña debe tener al menos 6 caracteres.',
-    'auth/password-does-not-meet-requirements': 'La contraseña no cumple los requisitos (mínimo 6 caracteres).',
+    'auth/weak-password': 'La contraseña necesita al menos 6 caracteres.',
+    'auth/password-does-not-meet-requirements': 'La contraseña necesita al menos 6 caracteres.',
     'auth/email-already-in-use': 'Ya existe una cuenta con ese email.',
-    'auth/requires-recent-login': 'Por seguridad, escribe tu contraseña actual.',
+    'auth/requires-recent-login': 'Escribe tu contraseña actual.',
     'auth/missing-password': 'Escribe la contraseña.',
-    'invite/invalid': 'La invitación ya no es válida (se ha usado, ha caducado o se anuló). Pide una nueva.',
+    'invite/invalid': 'La invitación ya no es válida. Pide una nueva.',
   };
   for (const [k, v] of Object.entries(map)) if (c.includes(k)) return v;
   if (/permission[_ ]denied/i.test(c)) return 'No tienes permiso para hacer esto.';
   if (/network|fetch|offline/i.test(c)) return 'Sin conexión. Revisa tu internet.';
-  return 'Algo ha fallado: ' + esc(e?.message || c || 'error desconocido');
+  return 'Algo ha fallado. Inténtalo de nuevo.';
 }
 
 export { niceName };

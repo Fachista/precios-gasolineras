@@ -106,42 +106,68 @@ export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
 let toastTimer = null;
-export function toast(msg, kind = 'good', ms = 5200) {
+export function toast(msg, kind = 'good', ms = 4000) {
   document.querySelectorAll('.toast').forEach(t => t.remove());
   const t = document.createElement('div');
-  t.className = 'toast toast-' + kind;
+  t.className = 'toast' + (kind === 'err' ? ' toast-err' : '');
   t.setAttribute('role', kind === 'err' ? 'alert' : 'status');
   t.innerHTML = msg;
   document.body.appendChild(t);
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 450); }, ms);
+  toastTimer = setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 350); }, kind === 'err' ? Math.max(ms, 6000) : ms);
 }
 
-/** Diálogo de confirmación propio (el confirm() nativo rompe la estética). */
-export function confirmDialog({ title, text, ok = 'Aceptar', cancel = 'Cancelar', danger = false }) {
+/** Hoja que sube desde abajo en el móvil (diálogo centrado en el ordenador). */
+export function openSheet(inner, { label = 'Diálogo', onClose } = {}) {
+  const bg = document.createElement('div');
+  bg.className = 'sheet-bg';
+  bg.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(label)}"><div class="grab"></div>${inner}</div>`;
+  const prevFocus = document.activeElement;
+  const close = () => {
+    bg.remove();
+    document.removeEventListener('keydown', onKey);
+    document.documentElement.style.overflow = '';
+    prevFocus?.focus?.();
+    onClose?.();
+  };
+  const onKey = e => { if (e.key === 'Escape') close(); };
+  bg.addEventListener('click', e => { if (e.target === bg || e.target.closest('[data-close]')) close(); });
+  document.addEventListener('keydown', onKey);
+  document.documentElement.style.overflow = 'hidden';
+  document.body.appendChild(bg);
+  return { el: bg.querySelector('.sheet'), close };
+}
+
+/** Confirmación (el confirm() nativo rompe la estética). */
+export function confirmDialog({ title, text = '', ok = 'Aceptar', cancel = 'Cancelar', danger = false }) {
   return new Promise(resolve => {
-    const bg = document.createElement('div');
-    bg.className = 'modal-bg';
-    bg.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="mdT">
-      <h3 id="mdT">${esc(title)}</h3><p>${text}</p>
-      <div class="acts"><button type="button" class="btn btn-soft" data-r="0">${esc(cancel)}</button>
-      <button type="button" class="btn ${danger ? 'btn-danger' : 'btn-primary'}" data-r="1">${esc(ok)}</button></div></div>`;
-    const done = v => { bg.remove(); document.removeEventListener('keydown', onKey); resolve(v); };
-    const onKey = e => { if (e.key === 'Escape') done(false); };
-    bg.addEventListener('click', e => {
-      if (e.target === bg) return done(false);
+    let answered = false;
+    const s = openSheet(`<div class="dialog"><h2>${esc(title)}</h2>${text ? `<p>${text}</p>` : ''}</div>
+      <div class="acts"><button type="button" class="btn secondary" data-r="0">${esc(cancel)}</button>
+      <button type="button" class="btn ${danger ? 'danger' : 'primary'}" data-r="1">${esc(ok)}</button></div>`,
+    { label: title, onClose: () => { if (!answered) resolve(false); } });
+    s.el.addEventListener('click', e => {
       const b = e.target.closest('[data-r]');
-      if (b) done(b.dataset.r === '1');
+      if (!b) return;
+      answered = true; s.close(); resolve(b.dataset.r === '1');
     });
-    document.addEventListener('keydown', onKey);
-    document.body.appendChild(bg);
-    bg.querySelector('[data-r="1"]').focus();
+    s.el.querySelector('[data-r="1"]').focus();
   });
 }
 
-/** Tema de la página (hoy siempre oscuro; preparado por si se añade el claro). */
+/** Tema: 'auto' (según el dispositivo), 'light' o 'dark'. */
+export function getThemePref() { try { return localStorage.getItem('pg-tema') || 'auto'; } catch { return 'auto'; } }
+export function applyTheme(pref = getThemePref()) {
+  const root = document.documentElement;
+  if (pref === 'light' || pref === 'dark') root.setAttribute('data-theme', pref); else root.removeAttribute('data-theme');
+  try { localStorage.setItem('pg-tema', pref); } catch { /* nada */ }
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = pageTheme() === 'dark' ? '#0d0f13' : '#f3f4f6';
+}
 export function pageTheme() {
-  return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+  const t = document.documentElement.getAttribute('data-theme');
+  if (t === 'light' || t === 'dark') return t;
+  return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
 // Carga perezosa de librerías externas (solo cuando hacen falta), con

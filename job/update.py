@@ -42,7 +42,7 @@ API = "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosC
 TZ = ZoneInfo("Europe/Madrid")
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG_PATH = ROOT / "site" / "data" / "stations.json"
-SITE_URL = os.environ.get("SITE_URL", "https://fachista.github.io/precios-gasolineras/")
+SITE_URL = os.environ.get("SITE_URL", "https://precios-gasolineras.web.app/")
 
 # Regla de "está barato" (la misma que usaba la app local)
 WINDOW_DAYS = 30

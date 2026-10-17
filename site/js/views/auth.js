@@ -1,93 +1,87 @@
-// Pantallas de acceso: entrar, recuperar contraseña, cambiar la provisional,
-// cuenta sin acceso y web sin configurar.
+// Entrar, recuperar contraseña, cambiar la provisional y cuentas sin acceso.
 import { S, errMsg } from '../store.js';
 import { esc, toast, $ } from '../util.js';
 import { LOGO } from '../icons.js';
 import { APP_NAME } from '../config.js';
 
-/** Botón que envió el formulario (con Enter o requestSubmit() no siempre viene). */
 const sub = e => e.submitter || e.target.querySelector('[type=submit]');
-
-const shell = inner => `<div class="auth"><div class="auth-card">
-  <div class="auth-logo">${LOGO}<div><h1>${esc(APP_NAME)}</h1><p>Echa gasolina cuando está barata</p></div></div>
+export const authShell = (inner, tagline = 'Sabe cuándo te conviene repostar') => `<div class="auth"><div class="auth-card">
+  <div class="auth-logo">${LOGO}<div><h1>${esc(APP_NAME)}</h1><p>${esc(tagline)}</p></div></div>
   ${inner}</div></div>`;
 
 export function renderLogin(root, mode = 'login') {
   document.title = 'Entrar · ' + APP_NAME;
-  document.body.className = 'v-neutral';
+  document.body.classList.remove('has-tabs');
   if (mode === 'reset') {
-    root.innerHTML = shell(`<form id="fReset" novalidate>
-      <p class="muted" style="margin:0;font-size:14px">Escribe tu email y te enviaremos un enlace para elegir una contraseña nueva.</p>
-      <label class="field">Email<input type="email" name="email" autocomplete="email" required autofocus></label>
-      <button class="btn btn-primary" type="submit">Enviar enlace</button></form>
-      <div class="alt"><button type="button" class="btn-link" data-mode="login">Volver a entrar</button></div>
-      ${S.backend?.kind === 'demo' ? '<div class="foot">Modo de pruebas local</div>' : ''}`);
+    root.innerHTML = authShell(`<div class="card"><form id="fReset" class="form" novalidate>
+      <p class="muted">Te enviaremos un enlace para elegir una contraseña nueva.</p>
+      <label class="field">Email<input class="input" type="email" name="email" autocomplete="email" autofocus></label>
+      <button class="btn primary block" type="submit">Enviar enlace</button></form></div>
+      <div class="alt"><button type="button" class="btn ghost" data-mode="login">Volver</button></div>`);
     $('#fReset').addEventListener('submit', async e => {
       e.preventDefault();
       const email = e.target.email.value.trim();
-      if (!email) return toast('Escribe tu email.', 'err');
+      if (!email) return toast('Escribe tu email', 'err');
       sub(e).disabled = true;
       try {
         await S.backend.sendReset(email);
-        e.target.outerHTML = `<div class="note ok">Si existe una cuenta con <b>${esc(email)}</b>, te llegará un email en unos minutos. Mira también en la carpeta de spam.</div>`;
+        e.target.outerHTML = `<p class="note ok">Si hay una cuenta con ${esc(email)}, te llegará el enlace en unos minutos. Mira también en spam.</p>`;
       } catch (er) { toast(errMsg(er), 'err'); sub(e).disabled = false; }
     });
   } else {
-    root.innerHTML = shell(`<form id="fLogin" novalidate>
-      <label class="field">Email<input type="email" name="email" autocomplete="username" required autofocus></label>
-      <label class="field">Contraseña<input type="password" name="pass" autocomplete="current-password" required></label>
-      <button class="btn btn-primary" type="submit">Entrar</button></form>
-      <div class="alt"><button type="button" class="btn-link" data-mode="reset">¿Has olvidado tu contraseña?</button></div>
-      <div class="foot">${S.backend?.kind === 'demo' ? 'Modo de pruebas local' : 'Solo con invitación. Pide tu cuenta a quien te pasó la web.'}</div>`);
+    root.innerHTML = authShell(`<div class="card"><form id="fLogin" class="form" novalidate>
+      <label class="field">Email<input class="input" type="email" name="email" autocomplete="username" autofocus></label>
+      <label class="field">Contraseña<input class="input" type="password" name="pass" autocomplete="current-password"></label>
+      <button class="btn primary block" type="submit">Entrar</button></form></div>
+      <div class="alt"><button type="button" class="btn ghost" data-mode="reset">He olvidado mi contraseña</button></div>
+      ${S.backend?.kind === 'demo' ? '<p class="foot">Modo de pruebas local</p>' : ''}`);
     $('#fLogin').addEventListener('submit', async e => {
       e.preventDefault();
-      const f = e.target, email = f.email.value.trim(), pass = f.pass.value;
-      if (!email || !pass) return toast('Escribe tu email y tu contraseña.', 'err');
-      sub(e).disabled = true;
-      sub(e).textContent = 'Entrando…';
+      const f = e.target, b = sub(e), email = f.email.value.trim(), pass = f.pass.value;
+      if (!email || !pass) return toast('Escribe tu email y tu contraseña', 'err');
+      b.disabled = true; b.textContent = 'Entrando…';
       try { await S.backend.signIn(email, pass); }
-      catch (er) { toast(errMsg(er), 'err'); sub(e).disabled = false; sub(e).textContent = 'Entrar'; }
+      catch (er) { toast(errMsg(er), 'err'); b.disabled = false; b.textContent = 'Entrar'; }
     });
   }
-  root.querySelector('[data-mode]')?.addEventListener('click', ev => renderLogin(root, ev.target.dataset.mode));
+  root.querySelector('[data-mode]')?.addEventListener('click', ev => renderLogin(root, ev.currentTarget.dataset.mode));
 }
 
 export function renderMustChange(root, onDone) {
   document.title = 'Elige tu contraseña · ' + APP_NAME;
-  const name = (S.access?.member?.name || '').split(' ')[0];
-  root.innerHTML = shell(`<form id="fMust" novalidate>
-    <p style="margin:0;font-size:15px">${name ? `Hola, <b>${esc(name)}</b>. ` : ''}Antes de empezar, cambia la contraseña provisional por una tuya.</p>
+  root.innerHTML = authShell(`<div class="card"><form id="fMust" class="form" novalidate>
+    <p class="muted">Cambia la contraseña provisional por una tuya.</p>
     <input type="email" name="username" autocomplete="username" value="${esc(S.user?.email || '')}" hidden>
-    <label class="field">Contraseña provisional<input type="password" name="cur" autocomplete="current-password" required></label>
-    <label class="field">Nueva contraseña<input type="password" name="n1" autocomplete="new-password" minlength="6" required></label>
-    <label class="field">Repítela<input type="password" name="n2" autocomplete="new-password" minlength="6" required></label>
-    <button class="btn btn-primary" type="submit">Guardar y continuar</button></form>
-    <div class="alt"><button type="button" class="btn-link" data-act="logout">Salir</button></div>`);
+    <label class="field">Contraseña provisional<input class="input" type="password" name="cur" autocomplete="current-password"></label>
+    <label class="field">Nueva contraseña<input class="input" type="password" name="n1" autocomplete="new-password"></label>
+    <label class="field">Repítela<input class="input" type="password" name="n2" autocomplete="new-password"></label>
+    <button class="btn primary block" type="submit">Continuar</button></form></div>
+    <div class="alt"><button type="button" class="btn ghost" data-act="logout">Salir</button></div>`);
   $('#fMust').addEventListener('submit', async e => {
     e.preventDefault();
-    const f = e.target;
-    if (f.n1.value.length < 6) return toast('La contraseña debe tener al menos 6 caracteres.', 'err');
-    if (f.n1.value !== f.n2.value) return toast('Las dos contraseñas no coinciden.', 'err');
-    if (f.n1.value === f.cur.value) return toast('La nueva contraseña debe ser distinta de la provisional.', 'err');
-    sub(e).disabled = true;
+    const f = e.target, b = sub(e);
+    if (f.n1.value.length < 6) return toast('Al menos 6 caracteres', 'err');
+    if (f.n1.value !== f.n2.value) return toast('Las contraseñas no coinciden', 'err');
+    if (f.n1.value === f.cur.value) return toast('Elige una distinta de la provisional', 'err');
+    b.disabled = true;
     try {
       await S.backend.changePassword(f.cur.value, f.n1.value);
       await S.backend.clearMustChange(S.user.uid);
       S.access.member.mustChangePassword = false;
-      toast('Contraseña guardada');
       onDone();
-    } catch (er) { toast(errMsg(er), 'err'); sub(e).disabled = false; }
+    } catch (er) { toast(errMsg(er), 'err'); b.disabled = false; }
   });
 }
 
 export function renderNoAccess(root, reason) {
   document.title = APP_NAME;
-  root.innerHTML = shell(`<div class="note warn">${reason === 'error'
-    ? 'No se ha podido comprobar tu acceso. Revisa tu conexión y recarga la página.'
-    : 'Tu cuenta no tiene acceso a la web. Si crees que es un error, habla con quien te dio de alta.'}</div>
-    <div class="alt" style="margin-top:18px"><button type="button" class="btn btn-soft" data-act="logout">Salir</button></div>`);
+  document.body.classList.remove('has-tabs');
+  root.innerHTML = authShell(`<div class="card"><p class="muted">${reason === 'error'
+    ? 'No se ha podido comprobar tu cuenta. Revisa tu conexión y recarga.'
+    : 'Esta cuenta no tiene acceso. Habla con quien te invitó.'}</p></div>
+    <div class="alt"><button type="button" class="btn ghost" data-act="logout">Salir</button></div>`);
 }
 
 export function renderNotConfigured(root) {
-  root.innerHTML = shell('<div class="note warn">La web aún no está conectada a su base de datos.</div>');
+  root.innerHTML = authShell('<p class="note">La web aún no está conectada a su base de datos.</p>');
 }
