@@ -1,0 +1,10 @@
+# Datos de prueba locales (contienen repostajes personales) y generados
+site/demo/
+site/data/
+*.tmp
+__pycache__/
+.venv/
+# Por si acaso: credenciales nunca en el repositorio
+*service-account*.json
+*-firebase-adminsdk-*.json
+privado/

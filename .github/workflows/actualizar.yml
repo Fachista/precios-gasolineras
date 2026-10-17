@@ -1,0 +1,72 @@
+name: Actualizar precios y publicar
+
+# Tres veces al día (hora UTC; en España +1/+2 h) descarga los precios, guarda
+# el histórico, envía los avisos y publica la web. También se publica al
+# subir cambios de la web.
+on:
+  schedule:
+    - cron: '30 5 * * *'
+    - cron: '0 11 * * *'
+    - cron: '30 18 * * *'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  actions: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: job/requirements.txt
+
+      - run: pip install -r job/requirements.txt
+
+      - name: Precios, histórico y avisos
+        # Aunque algo falle (p. ej. el Ministerio caído), la web se publica igual
+        continue-on-error: true
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+        run: python job/update.py ${{ github.event_name == 'push' && '--no-email' || '' }}
+
+      - name: Versionar ficheros (evita que el navegador mezcle versiones)
+        run: |
+          V=${GITHUB_SHA::8}
+          sed -i "s/__V__/$V/g" site/index.html site/sw.js
+          find site/js -name '*.js' -exec sed -i -E "s#(['\"])(\.{1,2}/[^'\"]+\.js)\1#\1\2?v=$V\1#g" {} +
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: Mantener activa la programación
+        # GitHub desactiva las tareas programadas de repos sin actividad en 60 días
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/actualizar.yml/enable"

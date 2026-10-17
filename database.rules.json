@@ -1,0 +1,123 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "admins": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+
+    "members": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (auth.uid === $uid && !data.exists() && newData.child('invite').isString() && newData.child('invite').val().matches(/^[A-Za-z0-9]{20,40}$/) && root.child('invites').child(newData.child('invite').val()).child('expires').val() > now && !root.child('invites').child(newData.child('invite').val()).child('usedBy').exists() && newData.parent().parent().child('invites').child(newData.child('invite').val()).child('usedBy').val() === auth.uid && newData.child('active').val() === true && newData.child('email').val() === auth.token.email))",
+        ".validate": "newData.hasChildren(['name', 'email', 'active'])",
+        "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60" },
+        "email": { ".validate": "newData.isString() && newData.val().length <= 120" },
+        "active": { ".validate": "newData.isBoolean()" },
+        "created": { ".validate": "newData.isNumber()" },
+        "deleting": { ".validate": "newData.isBoolean()" },
+        "invite": { ".validate": "newData.isString() && newData.val().length <= 40" },
+        "mustChangePassword": {
+          ".write": "auth != null && auth.uid === $uid && newData.val() === false",
+          ".validate": "newData.isBoolean()"
+        },
+        "$other": { ".validate": false }
+      }
+    },
+
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid && root.child('members').child($uid).child('active').val() === true",
+        "profile": {
+          ".write": "auth != null && auth.uid === $uid && root.child('members').child($uid).child('active').val() === true",
+          "name": { ".validate": "newData.isString() && newData.val().length <= 60" },
+          "fuel": { ".validate": "newData.val() === 'Gas95' || newData.val() === 'Diesel'" },
+          "main": { ".validate": "newData.isString() && newData.val().length <= 12" },
+          "created": { ".validate": "newData.isNumber()" },
+          "car": {
+            "consumo": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() < 40" },
+            "tank": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() < 200" },
+            "initialKm": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 3000000" },
+            "$other": { ".validate": false }
+          },
+          "alerts": {
+            "enabled": { ".validate": "newData.isBoolean()" },
+            "email": { ".validate": "newData.isString() && newData.val().length <= 120" },
+            "$other": { ".validate": false }
+          },
+          "stations": {
+            "$sid": {
+              ".validate": "$sid.matches(/^[0-9]{1,8}$/) && newData.hasChildren(['name'])",
+              "name": { ".validate": "newData.isString() && newData.val().length <= 80" },
+              "addr": { ".validate": "newData.isString() && newData.val().length <= 160" },
+              "mun": { ".validate": "newData.isString() && newData.val().length <= 80" },
+              "prov": { ".validate": "newData.isString() && newData.val().length <= 60" },
+              "idm": { ".validate": "newData.isString() && newData.val().length <= 8" },
+              "lat": { ".validate": "newData.isNumber()" },
+              "lon": { ".validate": "newData.isNumber()" },
+              "$other": { ".validate": false }
+            }
+          },
+          "$other": { ".validate": false }
+        },
+        "refills": {
+          ".write": "auth != null && auth.uid === $uid && root.child('members').child($uid).child('active').val() === true",
+          "$rid": {
+            ".validate": "newData.hasChildren(['date', 'type', 'eur', 'ppl'])",
+            "date": { ".validate": "newData.isString() && newData.val().matches(/^20[0-9][0-9]-[01][0-9]-[0-3][0-9]$/)" },
+            "type": { ".validate": "newData.val() === 'Gas95' || newData.val() === 'Diesel'" },
+            "eur": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() < 1000" },
+            "ppl": { ".validate": "newData.isNumber() && newData.val() > 0.3 && newData.val() < 5" },
+            "km": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 3000000" },
+            "kmEst": { ".validate": "newData.isBoolean()" },
+            "notes": { ".validate": "newData.isString() && newData.val().length <= 200" },
+            "station": { ".validate": "newData.isString() && newData.val().length <= 12" },
+            "created": { ".validate": "newData.isNumber()" },
+            "$other": { ".validate": false }
+          }
+        }
+      }
+    },
+
+    "prices": {
+      ".read": "auth != null && root.child('members').child(auth.uid).child('active').val() === true"
+    },
+    "stationsMeta": {
+      ".read": "auth != null && root.child('members').child(auth.uid).child('active').val() === true"
+    },
+    "meta": {
+      ".read": "auth != null && root.child('members').child(auth.uid).child('active').val() === true"
+    },
+
+    "invites": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      "$code": {
+        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
+        ".validate": "$code.matches(/^[A-Za-z0-9]{20,40}$/) && newData.hasChildren(['expires', 'created'])",
+        "expires": { ".read": true, ".validate": "newData.isNumber()" },
+        "created": { ".validate": "newData.isNumber()" },
+        "by": { ".validate": "newData.isString() && newData.val().length <= 128" },
+        "label": { ".validate": "newData.isString() && newData.val().length <= 60" },
+        "usedBy": {
+          ".read": true,
+          ".write": "auth != null && !data.exists() && newData.val() === auth.uid && root.child('invites').child($code).child('expires').val() > now && newData.parent().parent().parent().child('members').child(auth.uid).child('invite').val() === $code",
+          ".validate": "newData.isString() && newData.val().length <= 128"
+        },
+        "$other": { ".validate": false }
+      }
+    },
+
+    "ops": {
+      "deleteUsers": {
+        "$uid": {
+          ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
+          ".validate": "newData.val() === true"
+        }
+      }
+    }
+  }
+}
