@@ -132,6 +132,101 @@ def fetch_current() -> tuple[str, list[dict]]:
     return str(data.get("Fecha", "")), lst
 
 
+# ---------------------------------------------------------------------------
+# Fuente de reserva: el Geoportal de Gasolineras (también del Ministerio).
+# En diciembre de 2026 el servicio REST de siempre estuvo días dando error 503
+# mientras el Geoportal seguía al día. Da el mismo identificador de gasolinera
+# y el precio actual, pero no el histórico ni el código de municipio.
+# ---------------------------------------------------------------------------
+GEO_SEARCH = "https://geoportalgasolineras.es/geoportal/rest/busquedaEstaciones"
+GEO_PRODUCTS = {"g": 1, "d": 4}          # 1 = Gasolina 95 E5, 4 = Gasóleo A
+PROVINCES = [f"{i:02d}" for i in range(1, 53)]
+
+
+def geo_search(prov: str, prod: int, retries: int = 3) -> list[dict]:
+    body = {"tipoEstacion": "EESS", "idProvincia": prov, "idMunicipio": None, "idProducto": prod, "rotulo": "",
+            "eessEconomicas": False, "conPlanesDescuento": False, "horarioInicial": None, "horarioFinal": None,
+            "calle": "", "numero": "", "codPostal": "", "tipoVenta": None, "tipoServicio": None, "idOperador": None,
+            "nombrePlan": "", "idTipoDestinatario": None}
+    delay, last = 3, None
+    for attempt in range(1, retries + 1):
+        try:
+            req = urllib.request.Request(GEO_SEARCH, data=json.dumps(body).encode(), method="POST", headers={
+                "Content-Type": "application/json", "Accept": "application/json",
+                "User-Agent": "PreciosGasolineras/1.0 (+github.com/Fachista/precios-gasolineras)"})
+            with urllib.request.urlopen(req, timeout=60, context=_CTX) as r:
+                return json.loads(r.read().decode("utf-8")).get("estaciones") or []
+        except Exception as e:  # noqa: BLE001
+            last = e
+            if attempt < retries:
+                time.sleep(delay)
+                delay *= 2
+    raise RuntimeError(f"Geoportal sin respuesta (provincia {prov}, producto {prod}): {last}")
+
+
+def previous_catalog() -> dict[str, dict]:
+    """Último catálogo bueno (local o el publicado), por identificador."""
+    raw = None
+    try:
+        raw = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        try:
+            with urllib.request.urlopen(SITE_URL.rstrip("/") + "/data/stations.json", timeout=60) as r:
+                raw = json.loads(r.read())
+        except Exception as e:  # noqa: BLE001
+            log(f"No hay catálogo anterior: {e}", "WARN")
+            return {}
+    ix = {c: i for i, c in enumerate(raw["cols"])}
+    return {str(r[ix["id"]]): {c: r[i] for c, i in ix.items()} for r in raw["rows"]}
+
+
+def fetch_current_geoportal() -> tuple[str, list[dict]]:
+    """Precios actuales de toda España desde el Geoportal, con el mismo formato
+    que el servicio REST del Ministerio (así el resto del proceso no cambia)."""
+    prev = previous_catalog()
+    found: dict[str, dict] = {}
+    failed = 0
+
+    def one(job):
+        prov, (k, prod) = job
+        return k, geo_search(prov, prod)
+
+    jobs = [(p, kp) for p in PROVINCES for kp in GEO_PRODUCTS.items()]
+    with cf.ThreadPoolExecutor(max_workers=4) as ex:
+        for f in cf.as_completed([ex.submit(one, j) for j in jobs]):
+            try:
+                k, items = f.result()
+            except Exception as e:  # noqa: BLE001
+                failed += 1
+                log(str(e), "WARN")
+                continue
+            for it in items:
+                st, p = it.get("estacion") or {}, it.get("precio")
+                sid = str(st.get("id") or "")
+                if not sid:
+                    continue
+                row = found.setdefault(sid, {
+                    "IDEESS": sid, "Rótulo": st.get("rotulo") or "", "Dirección": st.get("direccion") or "",
+                    "Municipio": (st.get("municipio") or "").strip(), "Localidad": (st.get("localidad") or "").strip(),
+                    "Provincia": (st.get("provincia") or "").strip(), "C.P.": st.get("codPostal") or "",
+                    "Latitud": st.get("coordenadaY_dec"), "Longitud (WGS84)": st.get("coordenadaX_dec"),
+                    "Horario": st.get("horario") or "", "IDMunicipio": (prev.get(sid) or {}).get("idm", ""),
+                })
+                if p is not None:
+                    row["Precio Gasolina 95 E5" if k == "g" else "Precio Gasoleo A"] = p
+    if len(found) < 5000 or failed > len(jobs) // 4:
+        raise RuntimeError(f"Geoportal incompleto: {len(found)} gasolineras, {failed} consultas fallidas")
+    # Provincias que no respondieron: se conservan las del catálogo anterior
+    if failed:
+        for sid, r in prev.items():
+            if sid not in found:
+                found[sid] = {"IDEESS": sid, "Rótulo": r["rot"], "Dirección": r["dir"], "Municipio": r["mun"], "Localidad": r["loc"],
+                              "Provincia": r["prov"], "C.P.": r["cp"], "Latitud": r["lat"], "Longitud (WGS84)": r["lon"],
+                              "Precio Gasolina 95 E5": r["g"], "Precio Gasoleo A": r["d"], "Horario": r["hor"], "IDMunicipio": r["idm"]}
+    fecha = dt.datetime.now(TZ).strftime("%d/%m/%Y %H:%M:%S")
+    return fecha, list(found.values())
+
+
 def fetch_hist(day: dt.date, mun_id: str) -> list[dict]:
     data = http_json(f"{API}/EstacionesTerrestresHist/FiltroMunicipio/{day:%d-%m-%Y}/{mun_id}", retries=3, timeout=45)
     return data.get("ListaEESSPrecio") or []
@@ -342,6 +437,17 @@ def backfill(new_ids: set[str], by_id: dict[str, dict], today: dt.date, dry: boo
             + ("" if ok else " (se reintentará)"), "OK" if ok else "WARN")
 
 
+def hist_available(today: dt.date) -> bool:
+    """Comprobación rápida del histórico oficial antes de lanzar cientos de
+    consultas (si está caído, cada una tardaría ~12 s en rendirse)."""
+    try:
+        http_json(f"{API}/EstacionesTerrestresHist/FiltroMunicipio/{today - dt.timedelta(days=1):%d-%m-%Y}/8082", retries=2, timeout=30)
+        return True
+    except Exception as e:  # noqa: BLE001
+        log(f"Histórico oficial no disponible: {e}", "WARN")
+        return False
+
+
 def finalize_days(watched: set[str], by_id: dict[str, dict], today: dt.date, dry: bool) -> None:
     """Cierra los días pasados con el dato oficial del Ministerio (también
     recupera los días en que no se ejecutó la tarea)."""
@@ -351,7 +457,9 @@ def finalize_days(watched: set[str], by_id: dict[str, dict], today: dt.date, dry
         start = dt.date.fromisoformat(last) + dt.timedelta(days=1) if last else yesterday
     except ValueError:
         start = yesterday
-    start = max(start, today - dt.timedelta(days=10))
+    # Hasta 45 días atrás: si el Ministerio pasa días caído, al volver se
+    # recuperan los días que faltan
+    start = max(start, today - dt.timedelta(days=45))
     if start > yesterday:
         return
     groups: dict[str, set[str]] = {}
@@ -595,20 +703,25 @@ def main() -> int:
     today = dt.datetime.now(TZ).date()
     errors = 0
     by_id: dict[str, dict] = {}
-    fecha = ""
-    try:
-        fecha, lst = fetch_current()
-        by_id = {str(s.get("IDEESS")): s for s in lst}
-        log(f"Precios actuales: {len(lst)} gasolineras (Ministerio: {fecha})", "OK")
-        write_catalog(build_catalog(fecha, lst))
-    except Exception as e:  # noqa: BLE001
-        errors += 1
-        log(f"No se pudieron descargar los precios actuales: {e}", "ERROR")
+    fecha, source = "", ""
+    for name, fetch in (("ministerio", fetch_current), ("geoportal", fetch_current_geoportal)):
+        try:
+            fecha, lst = fetch()
+            by_id = {str(s.get("IDEESS")): s for s in lst}
+            source = name
+            log(f"Precios actuales: {len(lst)} gasolineras ({name}: {fecha})", "OK")
+            write_catalog(build_catalog(fecha, lst))
+            break
+        except Exception as e:  # noqa: BLE001
+            log(f"Sin precios del {name}: {e}", "WARN")
+    if not by_id:
+        log("No se pudieron descargar los precios actuales de ninguna fuente", "ERROR")
         if not CATALOG_PATH.exists():
             reuse_live_catalog()
 
+    # El proceso solo "falla" (y GitHub avisa por email) si no hay precios de hoy
     if a.catalog_only:
-        return 1 if errors else 0
+        return 0 if by_id else 1
 
     init_firebase(a.sa, a.db)
     users = load_users()
@@ -616,18 +729,21 @@ def main() -> int:
     log(f"{len(users)} usuario(s) activo(s), {len(watched)} gasolinera(s) seguidas")
 
     if by_id:
-        meta = db_get("stationsMeta") or {}
-        new_ids = {sid for sid in watched if not (meta.get(sid) or {}).get("histFrom")}
-        try:
-            backfill(new_ids, by_id, today, a.dry_run)
-        except Exception as e:  # noqa: BLE001
+        if hist_available(today):
+            meta = db_get("stationsMeta") or {}
+            new_ids = {sid for sid in watched if not (meta.get(sid) or {}).get("histFrom")}
+            try:
+                backfill(new_ids, by_id, today, a.dry_run)
+            except Exception as e:  # noqa: BLE001
+                errors += 1
+                log(f"Error rellenando histórico: {e}", "ERROR")
+            try:
+                finalize_days(watched, by_id, today, a.dry_run)
+            except Exception as e:  # noqa: BLE001
+                errors += 1
+                log(f"Error cerrando días: {e}", "ERROR")
+        else:
             errors += 1
-            log(f"Error rellenando histórico: {e}", "ERROR")
-        try:
-            finalize_days(watched, by_id, today, a.dry_run)
-        except Exception as e:  # noqa: BLE001
-            errors += 1
-            log(f"Error cerrando días: {e}", "ERROR")
         updates = {}
         for sid in watched:
             e = entry(by_id[sid]) if sid in by_id else None
@@ -654,10 +770,10 @@ def main() -> int:
 
     db_update({"meta/lastRun": {
         "at": dt.datetime.now(TZ).isoformat(timespec="seconds"),
-        "fecha": fecha, "ok": errors == 0, "watched": len(watched),
+        "fecha": fecha, "source": source or "ninguna", "ok": errors == 0, "watched": len(watched),
     }}, a.dry_run)
-    log("Fin" + (f" con {errors} error(es)" if errors else ""), "OK" if not errors else "WARN")
-    return 1 if errors else 0
+    log("Fin" + (f" con {errors} aviso(s)" if errors else ""), "OK" if not errors else "WARN")
+    return 0 if by_id else 1
 
 
 if __name__ == "__main__":

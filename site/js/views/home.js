@@ -38,15 +38,21 @@ function body(M) {
   }
   const hasSpark = !!sparkSvg(M.rows, k, M.today, 300);
   const avg = M.ev?.avg;
+  // Precio viejo (el Ministerio no ha publicado en 2 días o más): se dice
+  // claramente y no se da veredicto, que sería sobre un precio que ya no vale
+  const stale = M.age != null && M.age >= 2;
+  const verdict = stale
+    ? `<span class="pill">Precio sin actualizar</span>
+        <div class="price-xl">${price != null ? fmt(price) : '—'}<small>€/L</small></div>
+        <p class="verdict-sub">${FUEL[M.myFuel]} · precio del ${dlong(M.last.date)}</p>`
+    : `<span class="pill ${v.level}">${esc(v.title)}</span>
+        <div class="price-xl">${price != null ? fmt(price) : '—'}<small>€/L</small></div>
+        <p class="verdict-sub">${FUEL[M.myFuel]} · ${esc(v.short.charAt(0).toLowerCase() + v.short.slice(1))}</p>
+        <div style="margin-top:6px">${delta}</div>`;
   return `<div class="hoy-grid">
     <div class="hoy-a">
       <button type="button" class="station-btn" data-act="switch" aria-label="Cambiar de gasolinera"><span>${esc(niceName(st.name))} · ${esc(st.mun || '')}</span>${icon('chevron', 18)}</button>
-      <section class="verdict" aria-live="polite">
-        <span class="pill ${v.level}">${esc(v.title)}</span>
-        <div class="price-xl">${price != null ? fmt(price) : '—'}<small>€/L</small></div>
-        <p class="verdict-sub">${FUEL[M.myFuel]} · ${esc(v.short.charAt(0).toLowerCase() + v.short.slice(1))}</p>
-        <div style="margin-top:6px">${delta}</div>
-      </section>
+      <section class="verdict" aria-live="polite">${verdict}</section>
       ${hasSpark ? `<div class="spark"></div><div class="spark-legend"><span>hace 30 días</span>${avg != null ? `<span>media ${fmt(avg)}</span>` : ''}<span>hoy</span></div>` : ''}
     </div>
     <div class="hoy-b">
@@ -54,9 +60,11 @@ function body(M) {
       ${tankCard(M.estimate)}
       <button type="button" class="btn primary block" style="margin-top:16px" data-act="refill">${icon('mas', 20)}Anotar repostaje</button>
     </div>
-  </div>
-  <p class="foot">${footText(M)}</p>`;
+  </div>`;
 }
+
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const dlong = iso => `${Number(iso.slice(8, 10))} de ${MESES[Number(iso.slice(5, 7)) - 1]}`;
 
 function compareCard(M) {
   const k = M.k;
@@ -81,13 +89,6 @@ function compareCard(M) {
   return `<section class="card" style="margin-top:20px">
     <div class="card-head"><h2>Hoy en ${esc(M.place || 'tus gasolineras')}</h2>${list.length > 4 ? `<button type="button" class="act" data-act="more">${expanded ? 'Ver menos' : `Ver las ${list.length}`}</button>` : ''}</div>
     <div class="rows">${rows}</div></section>`;
-}
-
-function footText(M) {
-  const f = S.live?.fecha;   // 'dd/mm/aaaa h:mm:ss'
-  const m = f && f.match(/^(\d{2}\/\d{2})\/\d{4}\s+(\d{1,2}):(\d{2})/);
-  if (m) return `Datos oficiales del Ministerio · ${m[1]} a las ${m[2].padStart(2, '0')}:${m[3]}`;
-  return M.last ? `Datos oficiales del Ministerio · ${M.last.date.slice(8, 10)}/${M.last.date.slice(5, 7)}` : '';
 }
 
 let resizeT = null;

@@ -109,6 +109,12 @@ def deploy(sa_path: str | None) -> None:
         api.call("POST", f"{pop['uploadUrl']}/{h}", raw=by_hash[h])
     api.call("PATCH", f"{API}/{vname}?update_mask=status", {"status": "FINALIZED"})
     api.call("POST", f"{API}/{site}/releases?versionName={vname}", {})
+    # Se publica varias veces al día: solo se guardan las 30 últimas versiones
+    # (si no, el espacio gratuito de Firebase se acabaría llenando)
+    try:
+        api.call("PATCH", f"{API}/{site}/config?update_mask=maxVersions", {"maxVersions": 30})
+    except RuntimeError as e:
+        print(f"AVISO: no se pudo limitar las versiones guardadas: {e}")
     print(f"Publicado en https://{SITE_ID}.web.app ({len(files)} ficheros, {len(need)} subidos, versión {ver})")
 
 

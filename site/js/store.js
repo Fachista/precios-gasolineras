@@ -1,5 +1,5 @@
 // Estado de la aplicación, carga de datos, modelo calculado y armazón común.
-import { todayISO, addDays, esc, initials, stationLabel, niceName } from './util.js';
+import { todayISO, addDays, daysBetween, esc, initials, stationLabel, niceName } from './util.js';
 import { icon, LOGO } from './icons.js';
 import { APP_NAME } from './config.js';
 import { livePrices, recentHistory, dropHistoryCache } from './ministry.js';
@@ -116,6 +116,8 @@ export function model() {
     today, main, mainSt: sts[main], ids, sts, rowsById, rows, names, place, latest, myFuel, k,
     ev: k === 'g' ? ev95 : evDi, tr: k === 'g' ? tr95 : trDi, rank: k === 'g' ? r95 : rDi,
     verdict, car, stats, last: rows[rows.length - 1] || null,
+    // Días desde el último precio conocido (si el Ministerio deja de publicar)
+    age: rows.length ? daysBetween(rows[rows.length - 1].date, today) : null,
     estimate: A.fuelEstimate(S.refills, car, myFuel, today),
     vsOthers: A.savingsVsOthers(S.refills, rowsById, main),
     spend: A.spendSummary(S.refills, today),

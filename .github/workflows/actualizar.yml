@@ -1,13 +1,13 @@
 name: Actualizar precios y publicar
 
-# Tres veces al día (hora UTC; en España +1/+2 h) descarga los precios, guarda
-# el histórico, envía los avisos y publica la web en Firebase Hosting
-# (https://precios-gasolineras.web.app). También se publica al subir cambios.
+# Cada 2 horas de 6:00 a 22:00 (hora UTC; en España +1/+2 h) descarga los
+# precios, guarda el histórico, envía los avisos y publica la web en Firebase
+# Hosting (https://precios-gasolineras.web.app). También al subir cambios.
+# Tan a menudo porque, si el servicio del Ministerio se cae, la web no puede
+# leer el precio por sí sola y depende de este proceso (fuente de reserva).
 on:
   schedule:
-    - cron: '30 5 * * *'
-    - cron: '0 11 * * *'
-    - cron: '30 18 * * *'
+    - cron: '15 5-21/2 * * *'
   push:
     branches: [main]
   workflow_dispatch:
@@ -41,7 +41,8 @@ jobs:
       - run: pip install -r job/requirements.txt
 
       - name: Precios, histórico y avisos
-        # Aunque algo falle (p. ej. el Ministerio caído), la web se publica igual
+        id: precios
+        # Aunque algo falle, la web se publica igual (y al final se avisa)
         continue-on-error: true
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -61,6 +62,13 @@ jobs:
         with:
           path: redirect
       - uses: actions/deploy-pages@v4
+
+      - name: Avisar si no hay precios
+        # Sin precios de ninguna fuente: el proceso sale en rojo y GitHub avisa por email
+        if: steps.precios.outcome == 'failure'
+        run: |
+          echo "::error::No se pudieron descargar precios ni del Ministerio ni del Geoportal"
+          exit 1
 
       - name: Mantener activa la programación
         # GitHub desactiva las tareas programadas de repos sin actividad en 60 días
