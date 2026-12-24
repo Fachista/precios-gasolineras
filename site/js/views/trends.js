@@ -32,12 +32,14 @@ function body() {
   const f = fuelSel(), r = rangeSel();
   return `<div class="page-head"><h1>Evolución</h1></div>
     <div class="toolbar">${seg('f', [['g', 'Gasolina 95'], ['d', 'Diésel']], f, 'Carburante')}${seg('r', RANGES, r, 'Periodo')}</div>
-    <section class="card" id="mainCard">${mainCard()}</section>
-    ${M.ids.length > 1 ? `<section class="section"><h2>Tus gasolineras</h2><div class="card" id="compCard">${compCard()}</div></section>` : ''}
-    <div id="wdBox">${weekdayCard()}</div>
-    <section class="section"><h2>¿Cuándo estuvo a este precio?</h2><div class="card">
-      <form class="find" id="findF"><input class="input" inputmode="decimal" placeholder="Por ejemplo 1,45" aria-label="Precio a buscar"><button class="btn secondary" type="submit">Buscar</button></form>
-      <p class="find-out" id="findOut" aria-live="polite"></p></div></section>`;
+    <div class="stack">
+      <section class="card" id="mainCard">${mainCard()}</section>
+      ${M.ids.length > 1 ? `<section class="card" id="compCard">${compCard()}</section>` : ''}
+      <div id="wdBox">${weekdayCard()}</div>
+      <section class="card"><h2>¿Cuándo estuvo a este precio?</h2>
+        <form class="find" id="findF" style="margin-top:12px"><input class="input" inputmode="decimal" placeholder="1,45" aria-label="Precio a buscar"><button class="btn secondary" type="submit">Buscar</button></form>
+        <p class="find-out" id="findOut" aria-live="polite"></p></section>
+    </div>`;
 }
 
 function mainCard() {
@@ -53,12 +55,12 @@ function mainCard() {
     let mn = pts[0], mx = pts[0], sum = 0;
     for (const p of pts) { if (p[f] < mn[f]) mn = p; if (p[f] > mx[f]) mx = p; sum += p[f]; }
     stats = `<div class="stats3">
-      <div><div class="k">Mínimo</div><div class="v">${fmt(mn[f])}</div><div class="d">${fmtFecha(mn.date, true)}</div></div>
-      <div><div class="k">Media</div><div class="v">${fmt(round(sum / pts.length, 3))}</div><div class="d">${pts.length} días</div></div>
-      <div><div class="k">Máximo</div><div class="v">${fmt(mx[f])}</div><div class="d">${fmtFecha(mx.date, true)}</div></div></div>`;
+      <div><div class="k">Mínimo</div><div class="v good">${fmt(mn[f])}</div><div class="d">${fmtFecha(mn.date, true)}</div></div>
+      <div><div class="k">Media</div><div class="v">${fmt(round(sum / pts.length, 3))}</div></div>
+      <div><div class="k">Máximo</div><div class="v bad">${fmt(mx[f])}</div><div class="d">${fmtFecha(mx.date, true)}</div></div></div>`;
   }
   const refills = S.refills.filter(x => !x.station || x.station === M.main);
-  return `<div class="chart-head"><div><div class="k">${esc(niceName(M.mainSt?.name))} · ${f === 'g' ? 'Gasolina 95' : 'Diésel'}</div>
+  return `<div class="chart-head"><div><h2>${esc(niceName(M.mainSt?.name))}</h2>
       <div class="v">${last ? fmt(last[f]) + ' €' : '—'}</div></div>${trend}</div>
     <div class="chart">${historySvg(M.rows, refills, days, M.today, f, chartW())}</div>${stats}`;
 }
@@ -68,7 +70,7 @@ function compCard() {
   const colors = colorMap(M.ids, M.main);
   const order = [M.main, ...M.ids.filter(i => i !== M.main)];
   const legend = order.map(id => `<span class="${id === M.main ? 'me' : ''}"><i style="background:${colors[id]}"></i>${esc(M.names[id])}</span>`).join('');
-  return `<div class="chart">${multiSvg(M.rowsById, f, M.main, colors, M.names, days, M.today, chartW())}</div><div class="legend">${legend}</div>`;
+  return `<h2>Tus gasolineras</h2><div class="chart">${multiSvg(M.rowsById, f, M.main, colors, M.names, days, M.today, chartW())}</div><div class="legend">${legend}</div>`;
 }
 
 function weekdayCard() {
@@ -77,10 +79,14 @@ function weekdayCard() {
   if (!w) return '';
   const lo = w[0].avg, hi = w[w.length - 1].avg, span = hi - lo || 0.001;
   const order = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
-  const rows = order.map(d => w.find(x => x.day === d)).filter(Boolean).map(x =>
-    `<div class="wd-row${x.avg === lo ? ' best' : ''}"><span>${x.day}</span><span class="b"><i style="width:${Math.round(25 + ((x.avg - lo) / span) * 75)}%"></i></span><span class="p">${fmt(x.avg)}</span></div>`).join('');
-  return `<section class="section"><h2>Día más barato de la semana</h2><div class="card"><div class="wd">${rows}</div>
-    <p class="xs faint" style="margin-top:10px">Media de los últimos 6 meses.</p></div></section>`;
+  const rows = order.map(d => w.find(x => x.day === d)).filter(Boolean).map(x => {
+    const t = (x.avg - lo) / span;
+    // Si entre días apenas hay diferencia, solo se resalta el más barato
+    const c = t === 0 ? 'good' : span < 0.02 ? 'neutral' : t <= 1 / 3 ? 'good' : t <= 2 / 3 ? 'warn' : 'bad';
+    return `<div class="bar-row"><div class="bar-label"><span>${x.day}</span><span class="num">${fmt(x.avg)}</span></div>
+      <div class="bar-track"><i class="${c}" style="width:${Math.round(30 + t * 70)}%"></i></div></div>`;
+  }).join('');
+  return `<section class="card bars-card"><h2>Día más barato</h2>${rows}</section>`;
 }
 
 function bind(root) {

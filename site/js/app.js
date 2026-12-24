@@ -7,7 +7,7 @@ import { esc, applyTheme } from './util.js';
 import { hideTip, initTooltips } from './charts.js';
 import { renderHome, resetHome } from './views/home.js';
 import { renderTrends } from './views/trends.js';
-import { renderRefills } from './views/refills.js';
+import { renderRefills, openRefillSheet } from './views/refills.js';
 import { renderStations } from './views/stations.js';
 import { renderSettings } from './views/settings.js';
 import { renderAdmin } from './views/admin.js';
@@ -119,6 +119,15 @@ function closeMenu() {
 }
 
 document.addEventListener('click', async e => {
+  // El + de la barra (o «Anotar» en el ordenador): desde cualquier pantalla
+  if (e.target.closest('[data-act="new-refill"]')) {
+    openRefillSheet(null, () => {
+      if (page === 'repostajes') renderRefills(root);
+      else if (page === 'hoy') renderHome(root);
+      else if (page === 'evolucion') renderTrends(root);
+    });
+    return;
+  }
   const av = e.target.closest('.avatar');
   if (av) {
     const um = av.parentElement, open = !um.classList.contains('open');

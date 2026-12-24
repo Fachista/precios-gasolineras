@@ -2,7 +2,7 @@
    Claro u oscuro según el dispositivo (o lo elegido en Ajustes). Un solo color
    de acento; el verde/ámbar/rojo se reserva para el estado del precio. */
 :root{
-  --bg:#f3f4f6; --surface:#ffffff; --surface-2:#f0f2f5; --hover:rgba(16,19,24,.045);
+  --bg:#f1f2f5; --surface:#ffffff; --surface-2:#f0f2f5; --hover:rgba(16,19,24,.045);
   --line:#e4e6ea; --line-2:#d5d8de;
   --text:#101318; --text-2:#596070; --text-3:#8a909c;
   --accent:#2563eb; --accent-2:#1d4fd7; --on-accent:#ffffff; --accent-soft:#e8efff;
@@ -12,7 +12,7 @@
   --shadow:0 1px 2px rgba(16,24,40,.05);
   --shadow-lg:0 18px 40px -12px rgba(16,24,40,.22);
   --seg-on:#ffffff;
-  --radius:16px; --tabbar:62px;
+  --radius:22px; --tabbar:62px; --card-line:transparent;
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){
@@ -26,7 +26,7 @@
     --overlay:rgba(0,0,0,.6);
     --shadow:none;
     --shadow-lg:0 20px 48px -12px rgba(0,0,0,.75);
-    --seg-on:#2c313b;
+    --seg-on:#2c313b; --card-line:#20242c;
     color-scheme:dark;
   }
 }
@@ -40,7 +40,7 @@
   --overlay:rgba(0,0,0,.6);
   --shadow:none;
   --shadow-lg:0 20px 48px -12px rgba(0,0,0,.75);
-  --seg-on:#2c313b;
+  --seg-on:#2c313b; --card-line:#20242c;
   color-scheme:dark;
 }
 
@@ -82,16 +82,20 @@ button,input,select,textarea{font:inherit;color:inherit}
 .live{width:8px;height:8px;border-radius:50%;background:var(--accent);opacity:0;transition:opacity .3s}
 .live.on{opacity:1;animation:pulse 1s ease-in-out infinite}
 .tabs.mob{display:none}
+.tab-plus{width:46px;height:46px;border-radius:50%;border:0;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;cursor:pointer;flex:0 0 auto;
+          box-shadow:0 6px 16px -6px color-mix(in srgb,var(--accent) 70%,transparent)}
+.tab-plus:active{transform:scale(.95)}
 @media (max-width:899px){
-  .tabs.desk{display:none}
-  .tabs.mob{display:flex;position:fixed;left:0;right:0;bottom:0;margin:0;z-index:60;gap:0;
-        height:calc(var(--tabbar) + env(safe-area-inset-bottom));padding:4px 6px env(safe-area-inset-bottom);
-        background:color-mix(in srgb,var(--surface) 90%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
-        border-top:1px solid var(--line)}
-  .tab{flex:1;flex-direction:column;justify-content:center;gap:3px;font-size:11px;font-weight:560;padding:4px 0;border-radius:12px}
-  .tab:hover{background:none}
-  .tab.on{background:none;color:var(--accent)}
-  .has-tabs .page{padding-bottom:calc(var(--tabbar) + env(safe-area-inset-bottom) + 28px)}
+  .tabs.desk,.desk-only{display:none}
+  /* Barra flotante: solo iconos, con el + (anotar repostaje) en medio */
+  .tabs.mob{display:flex;align-items:center;justify-content:space-around;position:fixed;z-index:60;margin:0;gap:0;
+        left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));height:var(--tabbar);padding:0 8px;border-radius:999px;
+        background:color-mix(in srgb,var(--surface) 92%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+        border:1px solid var(--line);box-shadow:0 10px 30px -12px rgba(16,24,40,.28)}
+  .tabs.mob .tab{flex:0 0 48px;height:48px;justify-content:center;padding:0;border-radius:50%;color:var(--text-3)}
+  .tabs.mob .tab:hover{background:none;color:var(--text-2)}
+  .tabs.mob .tab.on{background:none;color:var(--accent)}
+  .has-tabs .page{padding-bottom:calc(var(--tabbar) + env(safe-area-inset-bottom) + 40px)}
 }
 
 /* Menú de usuario */
@@ -112,7 +116,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .page.wide{max-width:920px}
 .page-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 0 20px}
 .stack{display:grid;gap:12px}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow)}
+.card{background:var(--surface);border:1px solid var(--card-line);border-radius:var(--radius);padding:16px 18px}
+.card > h2{font-size:17px;margin-bottom:12px}
 .card.flush{padding:0;overflow:hidden}
 .card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}
 .card-head .act{font-size:14px;font-weight:560;color:var(--accent);background:none;border:0;cursor:pointer;padding:4px 0}
@@ -364,3 +369,38 @@ details.more[open] summary{margin-bottom:14px}
   .price-xl{font-size:76px}
   .hoy .foot{margin-top:40px}
 }
+
+/* ===== Diseño C: tarjeta de color + barras ===== */
+.vcard{border-radius:var(--radius);padding:18px;background:var(--surface-2)}
+.vcard.good{background:var(--good-soft)} .vcard.warn{background:var(--warn-soft)} .vcard.bad{background:var(--bad-soft)} .vcard.accent{background:var(--accent-soft)}
+.vcard-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.vcard-title{font-size:17px;font-weight:650;color:var(--text-2)}
+.vcard.good .vcard-title{color:var(--good)} .vcard.warn .vcard-title{color:var(--warn)} .vcard.bad .vcard-title{color:var(--bad)} .vcard.accent .vcard-title{color:var(--accent)}
+.vcard-st{display:inline-flex;align-items:center;gap:4px;border:0;background:none;color:var(--text-2);font-size:15px;font-weight:560;cursor:pointer;padding:4px 0}
+.vcard-price{font-size:56px;font-weight:650;letter-spacing:-.04em;line-height:1.05;margin:10px 0 6px;font-variant-numeric:tabular-nums}
+.vcard-price small{font-size:20px;font-weight:500;letter-spacing:0;color:var(--text-3);margin-left:6px}
+.vcard-why{font-size:15px;color:var(--text-2)}
+.hoy-b .card{margin-top:12px}
+.bars-card h2{margin-bottom:12px}
+.bar-row + .bar-row{margin-top:12px}
+.bar-label{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:15px}
+.bar-row.me .bar-label span:first-child{font-weight:650}
+.bar-track{height:10px;border-radius:999px;margin-top:6px}
+.bar-track i{display:block;height:100%;border-radius:999px;background:var(--text-3)}
+.bar-track i.good{background:var(--good)} .bar-track i.warn{background:var(--warn)} .bar-track i.bad{background:var(--bad)} .bar-track i.accent{background:var(--accent)} .bar-track i.neutral{background:var(--line-2)}
+.tank-card .bar-track{background:var(--surface-2)}
+.save-card{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:15px}
+.save-card b{font-size:22px;font-weight:650}
+.list-card{padding-top:16px;padding-bottom:4px}
+.list-card h2{margin-bottom:4px}
+.rf-day{width:34px;flex:0 0 auto;font-size:19px;font-weight:650;text-align:center}
+.row .sub{font-size:14px}
+.tag{font-size:12.5px}
+.stats3 .k,.stats3 .d,.legend{font-size:14px}
+.chart-head h2{font-size:17px}
+@media (min-width:900px){ .hoy-b > .card:first-child{margin-top:0 !important} .vcard-price{font-size:72px} }
+.vcard.good,.vcard.warn,.vcard.bad,.vcard.accent,.vcard.neutral{color:var(--text)}
+.avatar{background:var(--surface)}
+@media (max-width:899px){ .btn.desk-only{display:none} }
+.card-head{margin-bottom:12px}
+.card-head h2,.bars-card .card-head h2{margin:0}

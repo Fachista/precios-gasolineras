@@ -17,36 +17,35 @@ export function renderSettings(root) {
   root.innerHTML = shell('ajustes', `<main class="page">
     <div class="page-head"><h1>Ajustes</h1></div>
 
-    <section class="section" style="margin-top:0"><h2>Tu coche</h2><div class="card">
+    <div class="stack"><section class="card"><h2>Tu coche</h2>
       <form class="form" id="fCar" novalidate>
         <div class="seg full" role="group" aria-label="Carburante">${segBtns('fuel', [['Gas95', 'Gasolina 95'], ['Diesel', 'Diésel']], fuel)}</div>
         <div class="grid2">
           <label class="field">Consumo (L/100 km)<input class="input" name="consumo" inputmode="decimal" value="${fmt(car.consumo, 1)}"></label>
           <label class="field">Depósito (L)<input class="input" name="tank" inputmode="decimal" value="${fmt(car.tank, 0)}"></label>
         </div>
-        <label class="field">Kilómetros al empezar<input class="input" name="initialKm" inputmode="numeric" value="${car.initialKm || ''}" placeholder="opcional">
-          <span class="help">Para calcular los km cuando no los anotas.</span></label>
+        <label class="field">Kilómetros al empezar<input class="input" name="initialKm" inputmode="numeric" value="${car.initialKm || ''}" placeholder="opcional"></label>
         <button class="btn secondary" type="submit">Guardar</button>
-      </form></div></section>
+      </form></section>
 
-    <section class="section"><h2>Avisos</h2><div class="card">
+    <section class="card"><h2>Avisos</h2>
       <form class="form" id="fAlerts" novalidate>
         <label class="switch"><span>Avisarme por email cuando sea buen momento</span><input type="checkbox" name="enabled"${al.enabled ? ' checked' : ''}><span class="tr"></span></label>
         <label class="field">Email<input class="input" type="email" name="email" maxlength="120" value="${esc(al.email || m.email || S.user?.email || '')}"></label>
         <button class="btn secondary" type="submit">Guardar</button>
-      </form></div></section>
+      </form></section>
 
-    <section class="section"><h2>Apariencia</h2><div class="card">
+    <section class="card"><h2>Apariencia</h2>
       <div class="seg full" role="group" aria-label="Apariencia">${segBtns('th', [['auto', 'Automática'], ['light', 'Clara'], ['dark', 'Oscura']], theme)}</div>
-    </div></section>
+    </section>
 
-    <section class="section"><h2>Perfil</h2><div class="card">
+    <section class="card"><h2>Perfil</h2>
       <form class="form" id="fProfile" novalidate>
         <label class="field">Nombre<input class="input" name="name" maxlength="60" value="${esc(p.name || m.name || '')}"></label>
         <button class="btn secondary" type="submit">Guardar</button>
-      </form></div></section>
+      </form></section>
 
-    <section class="section"><h2>Contraseña</h2><div class="card">
+    <section class="card"><h2>Contraseña</h2>
       <form class="form" id="fPass" novalidate>
         <input type="email" name="username" autocomplete="username" value="${esc(S.user?.email || '')}" hidden>
         <label class="field">Actual<input class="input" type="password" name="cur" autocomplete="current-password"></label>
@@ -55,12 +54,12 @@ export function renderSettings(root) {
           <label class="field">Repítela<input class="input" type="password" name="n2" autocomplete="new-password"></label>
         </div>
         <button class="btn secondary" type="submit">Cambiar contraseña</button>
-      </form></div></section>
+      </form></section>
 
-    ${S.access?.isAdmin ? `<section class="section"><a class="card" href="#/usuarios" style="display:flex;align-items:center;gap:12px;color:var(--text)">${icon('usuarios', 20)}<span style="flex:1;font-weight:560">Usuarios e invitaciones</span>${icon('derecha', 18)}</a></section>` : ''}
+    ${S.access?.isAdmin ? `<a class="card" href="#/usuarios" style="display:flex;align-items:center;gap:12px;color:var(--text)">${icon('usuarios', 20)}<span style="flex:1;font-weight:560">Usuarios e invitaciones</span>${icon('derecha', 18)}</a>` : ''}
 
-    <button type="button" class="btn danger block" style="margin-top:28px" data-act="logout">${icon('salir', 18)}Cerrar sesión</button>
-    <p class="foot">${esc(S.user?.email || '')}</p>
+    </div>
+    <button type="button" class="btn danger block" style="margin-top:20px" data-act="logout">${icon('salir', 18)}Cerrar sesión</button>
   </main>`);
   bind();
 }

@@ -51,10 +51,9 @@ function draw() {
       ${onboarding ? '<p class="muted" style="margin-top:6px">Busca la gasolinera donde sueles repostar.</p>' : ''}</div>
     ${onboarding ? `<div class="card" style="margin-bottom:16px"><div class="field" style="margin-bottom:10px">Tu coche usa</div>
       <div class="seg full" role="group" aria-label="Carburante">${['Gas95', 'Diesel'].map(f => `<button type="button" class="${f === fuel ? 'on' : ''}" data-fuel="${f}" aria-pressed="${f === fuel}">${f === 'Gas95' ? 'Gasolina 95' : 'Diésel'}</button>`).join('')}</div></div>` : ''}
-    ${ids.length ? `<div class="card" style="padding-top:0;padding-bottom:0"><div class="rows">${mine}</div></div>
-      <p class="xs faint" style="margin:8px 2px 0">${ids.length} de ${MAX_STATIONS}. Toca una para cambiarla.</p>` : ''}
+    ${ids.length ? `<section class="card list-card"><h2>Las tuyas</h2><div class="rows">${mine}</div></section>` : ''}
     ${suggestionHtml()}
-    <section class="section"${onboarding ? ' style="margin-top:0"' : ''}>${ids.length ? '<h2>Añadir</h2>' : ''}
+    <section class="card" style="margin-top:12px">${ids.length ? '<h2 style="margin-bottom:12px">Añadir</h2>' : ''}
       <div class="search">
         <div class="box">${icon('lupa', 18)}<input class="input" id="stQ" type="search" placeholder="Pueblo, marca o código postal" autocomplete="off" value="${esc(lastQuery)}" aria-label="Buscar gasolinera"></div>
         <button type="button" class="btn secondary" data-act="near" aria-label="Cerca de mí" title="Cerca de mí" style="padding:0 13px">${icon('ubicacion', 20)}</button>
@@ -93,12 +92,11 @@ function resultRow(st, cheapest) {
 
 function resultsHtml() {
   if (!lastResults) return '';
-  const { items, total, label } = lastResults;
+  const { items, label } = lastResults;
   if (!items.length) return `<p class="note" style="margin-top:12px">Nada para «${esc(label)}». Prueba con el pueblo o el código postal.</p>`;
   const fk = fuelKey();
   const min = Math.min(...items.map(s => s[fk] ?? 99));
-  return `<div class="card" style="padding-top:0;padding-bottom:0;margin-top:12px"><div class="rows">${items.map(s => resultRow(s, s[fk] === min)).join('')}</div></div>
-    ${total > items.length ? `<p class="xs faint" style="margin:8px 2px 0">${items.length} de ${total}. Afina la búsqueda para ver más.</p>` : ''}`;
+  return `<div class="rows" style="margin-top:8px">${items.map(s => resultRow(s, s[fk] === min)).join('')}</div>`;
 }
 
 function suggestionHtml() {

@@ -22,8 +22,8 @@ export async function renderAdmin(root) {
   root.innerHTML = shell('usuarios', `<main class="page">
     <div class="page-head"><h1>Usuarios</h1></div>
     <div class="card"><form id="fInvite" class="form" novalidate autocomplete="off">
-      <div><h2>Invitar a alguien</h2><p class="small muted" style="margin-top:2px">El enlace vale para una persona y caduca en 7 días.</p></div>
-      <label class="field">Para quién (solo lo ves tú)<input class="input" name="label" maxlength="60" placeholder="Madre de Pablo"></label>
+      <h2>Invitar a alguien</h2>
+      <label class="field">Para quién<input class="input" name="label" maxlength="60" placeholder="Madre de Pablo"></label>
       <button class="btn primary" type="submit">Crear invitación</button>
     </form><div id="invFresh"></div></div>
     <div id="invList"></div>
@@ -57,13 +57,13 @@ function draw() {
       </div></div>` : '';
 
   const pending = invites.filter(i => !i.usedBy).sort((a, b) => b.created - a.created);
-  $('#invList').innerHTML = pending.length ? `<section class="section"><h2>Invitaciones sin usar</h2><div class="card" style="padding-top:0;padding-bottom:0"><div class="rows">${
+  $('#invList').innerHTML = pending.length ? `<section class="card list-card" style="margin-top:12px"><h2>Invitaciones sin usar</h2><div class="rows">${
     pending.map(i => {
       const dead = i.expires < now;
       return `<div class="row"><div class="main"><div class="name"><span>${i.label ? esc(i.label) : 'Sin nota'}</span>${dead ? '<span class="tag bad">Caducada</span>' : ''}</div>
         <div class="sub">${dead ? `Caducó el ${dmes(i.expires)}` : `Caduca el ${dmes(i.expires)}`}</div></div>
         <div style="display:flex">${dead ? '' : shareBtns(i.code)}<button type="button" class="icon-btn" data-revoke="${i.code}" aria-label="${dead ? 'Borrar' : 'Anular'}" title="${dead ? 'Borrar' : 'Anular'}">${icon('basura', 19)}</button></div></div>`;
-    }).join('')}</div></div></section>` : '';
+    }).join('')}</div></section>` : '';
 
   const me = S.user.uid;
   const labelOf = code => invites.find(i => i.code === code)?.label;
@@ -75,7 +75,7 @@ function draw() {
       <div class="sub">${esc(m.email || '')}${via ? ` · ${esc(via)}` : ''}</div></div>
       ${m.uid === me || m.deleting ? '' : icon('derecha', 18)}</div>`;
   }).join('');
-  $('#mList').innerHTML = `<section class="section"><h2>Cuentas (${members.length})</h2><div class="card" style="padding-top:0;padding-bottom:0"><div class="rows">${rows}</div></div></section>`;
+  $('#mList').innerHTML = `<section class="card list-card" style="margin-top:12px"><h2>Cuentas</h2><div class="rows">${rows}</div></section>`;
 }
 
 async function showQr(code) {

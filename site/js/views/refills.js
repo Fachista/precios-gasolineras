@@ -5,8 +5,6 @@ import { icon } from '../icons.js';
 import * as A from '../analytics.js';
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-const MES3 = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-const signed = (v, dec = 2) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${fmt(Math.abs(v), dec)}`;
 
 export function renderRefills(root) {
   const M = model();
@@ -20,47 +18,57 @@ export function renderRefills(root) {
 }
 
 function body(M) {
-  const head = `<div class="page-head"><h1>Repostajes</h1>${S.refills.length ? `<button type="button" class="btn primary sm" data-act="new">${icon('mas', 18)}Anotar</button>` : ''}</div>`;
+  const head = '<div class="page-head"><h1>Repostajes</h1></div>';
   if (!S.refills.length) {
-    return head + `<div class="card empty"><h2>Anota tu primer repostaje</h2><p>Te diremos cuánto gastas al mes y si aciertas al elegir el momento.</p>
-      <button type="button" class="btn primary" data-act="new">${icon('mas', 18)}Anotar repostaje</button></div>`;
+    return head + `<div class="card empty"><h2>Anota tu primer repostaje</h2>
+      <button type="button" class="btn primary" data-act="new" style="margin-top:14px">${icon('mas', 18)}Anotar repostaje</button></div>`;
   }
   const st = M.stats, sp = M.spend, vs = M.vsOthers;
-  const metrics = `<div class="metrics">
-    <div class="metric"><div class="k">Este mes</div><div class="v">${fmt(st.gastoMes, 0)} €</div><div class="s">${fmt(st.litrosMes, 0)} L</div></div>
-    <div class="metric"><div class="k">Al mes</div><div class="v">${sp ? fmt(sp.porMes, 0) + ' €' : '—'}</div><div class="s">${sp ? '~' + fmtInt(sp.porAno) + ' € al año' : 'pocos datos'}</div></div>
-    <div class="metric"><div class="k">Acierto</div><div class="v ${st.ahorroTotal >= 0 ? 'good' : 'bad'}">${signed(st.ahorroTotal)} €</div><div class="s">vs. precio medio</div></div>
-  </div>`;
-  const vsCard = vs && Math.abs(vs.ctsPorLitro) >= 0.5 ? `<div class="card" style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;gap:12px">
-      <div><div class="small muted">Repostando en ${esc(niceName(M.mainSt?.name))}</div>
-      <div style="font-weight:600">${vs.ctsPorLitro >= 0 ? `${fmt(vs.ctsPorLitro, 1)} cts/L más barato` : `${fmt(-vs.ctsPorLitro, 1)} cts/L más caro`} que tus otras gasolineras</div></div>
-      <div class="${vs.total >= 0 ? 'good' : 'bad'}" style="font-weight:650;font-size:18px;white-space:nowrap">${signed(vs.total, 0)} €</div></div>` : '';
 
+  // Tarjeta de color: lo gastado este mes
+  const month = `<section class="vcard accent">
+    <div class="vcard-top"><span class="vcard-title">Este mes</span></div>
+    <div class="vcard-price">${fmt(st.gastoMes, 0)}<small>€</small></div>
+    ${sp ? `<p class="vcard-why">Unos ${fmtInt(sp.porAno)} € al año</p>` : ''}
+  </section>`;
+
+  // Lo que ahorras por repostar donde repostas
+  const save = vs && vs.total >= 1 ? `<section class="card save-card">
+      <span>${esc(niceName(M.mainSt?.name))} te ha ahorrado</span><b class="good">${fmt(vs.total, 0)} €</b></section>` : '';
+
+  // Gasto por mes: una barra por mes (los 6 últimos)
   const groups = new Map();
   for (const r of [...S.refills].reverse()) {
     const key = r.date.slice(0, 7);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(r);
   }
-  const multi = M.ids.length > 1;
+  const totals = [...groups.entries()].map(([ym, items]) => [ym, items.reduce((a, r) => a + r.eur, 0)]);
+  const top = Math.max(...totals.slice(0, 6).map(t => t[1]), 1);
+  const bars = totals.length > 1 ? `<section class="card bars-card"><h2>Por mes</h2>${totals.slice(0, 6).map(([ym, tot]) =>
+    `<div class="bar-row"><div class="bar-label"><span>${cap(MESES[Number(ym.slice(5, 7)) - 1])}</span><span class="num">${fmt(tot, 0)} €</span></div>
+      <div class="bar-track"><i class="accent" style="width:${Math.max(6, Math.round((tot / top) * 100))}%"></i></div></div>`).join('')}</section>` : '';
+
+  // Lista: una tarjeta por mes
   const list = [...groups.entries()].map(([ym, items]) => {
-    const total = items.reduce((a, r) => a + r.eur, 0);
     const rows = items.map(r => {
-      const it = st.items[r.id];
-      const where = multi && r.station && M.names[r.station] ? M.names[r.station] : '';
+      // La gasolinera solo se nombra si no es la tuya de siempre
+      const where = r.station && r.station !== M.main && M.names[r.station] ? M.names[r.station] : '';
       const sub = [where, r.notes].filter(Boolean).join(' · ');
+      const other = (r.type === 'Diesel') !== (M.myFuel === 'Diesel');
       return `<div class="row tap" data-edit="${r.id}" role="button" tabindex="0" aria-label="Editar repostaje del ${fmtFecha(r.date)}">
-        <div class="rf-date"><b>${Number(r.date.slice(8, 10))}</b><span>${MES3[Number(r.date.slice(5, 7)) - 1]}</span></div>
-        <div class="main"><div class="name"><span>${fmt(r.liters, 1)} L a ${fmt(r.ppl)}</span>${r.type === 'Diesel' && M.myFuel !== 'Diesel' ? '<span class="tag">Diésel</span>' : r.type === 'Gas95' && M.myFuel === 'Diesel' ? '<span class="tag">95</span>' : ''}</div>
+        <div class="rf-day">${Number(r.date.slice(8, 10))}</div>
+        <div class="main"><div class="name"><span>${fmt(r.liters, 1)} L a ${fmt(r.ppl)}</span>${other ? `<span class="tag">${r.type === 'Diesel' ? 'Diésel' : '95'}</span>` : ''}</div>
           ${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</div>
-        <div class="end"><div class="price">${fmt(r.eur, 2)} €</div>${it && it.ahorro != null ? `<div class="xs ${it.ahorro >= 0 ? 'good' : 'bad'}">${signed(it.ahorro)} €</div>` : ''}</div>
+        <div class="end price">${fmt(r.eur, 2)} €</div>
       </div>`;
     }).join('');
-    return `<div class="month"><span>${MESES[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}</span><span>${fmt(total, 2)} €</span></div>
-      <div class="card" style="padding-top:0;padding-bottom:0"><div class="rows">${rows}</div></div>`;
+    return `<section class="card list-card"><h2>${cap(MESES[Number(ym.slice(5, 7)) - 1])} ${ym.slice(0, 4)}</h2><div class="rows">${rows}</div></section>`;
   }).join('');
-  return head + metrics + vsCard + list;
+  return head + `<div class="stack">${month}${save}${bars}${list}</div>`;
 }
+
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 
 // ---------------------------------------------------------------------------
 // Formulario rápido
@@ -177,10 +185,9 @@ export function openRefillSheet(editId, onDone) {
 export function tankCard(est) {
   if (!est) return '';
   const pc = est.pct, cls = pc <= 20 ? 'low' : pc <= 45 ? 'mid' : '';
-  const dias = est.dias <= 0 ? 'en reserva' : est.dias < 1 ? 'menos de 1 día' : est.dias < 2 ? '~1 día' : `~${Math.round(est.dias)} días`;
-  return `<section class="card" style="margin-top:12px" aria-label="Combustible estimado">
-    <div class="tank-top"><div><div class="xs faint">Te queda aproximadamente</div><div class="tank-big">${fmt(est.litros, 1)} L <span class="faint" style="font-size:15px;font-weight:500">· ${fmtInt(est.km)} km</span></div></div>
-    <div class="small muted" style="text-align:right">${dias}</div></div>
-    <div class="bar"><i class="${cls}" style="width:${Math.max(3, pc)}%"></i></div>
+  const dias = est.dias <= 0 ? 'En reserva' : est.dias < 1 ? 'Menos de 1 día' : est.dias < 2 ? '~1 día' : `~${Math.round(est.dias)} días`;
+  return `<section class="card tank-card" aria-label="Combustible estimado">
+    <div class="bar-label"><h2>Depósito</h2><span>${dias}</span></div>
+    <div class="bar-track"><i class="${cls === 'low' ? 'bad' : cls === 'mid' ? 'warn' : 'good'}" style="width:${Math.max(4, pc)}%"></i></div>
   </section>`;
 }

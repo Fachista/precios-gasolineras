@@ -139,15 +139,19 @@ export function shell(page, content) {
   const name = S.profile?.name || m.name || '';
   // Dos copias: dentro de la cabecera (ordenador) y suelta abajo (móvil). La
   // de abajo no puede ir dentro de la cabecera: su desenfoque la "atraparía".
-  const links = TABS.map(([id, href, ic, label]) =>
-    `<a class="tab${id === page ? ' on' : ''}" href="${href}"${id === page ? ' aria-current="page"' : ''}>${icon(ic, 22)}<span>${label}</span></a>`).join('');
+  const tab = ([id, href, ic, label], withText) =>
+    `<a class="tab${id === page ? ' on' : ''}" href="${href}" aria-label="${label}"${id === page ? ' aria-current="page"' : ''}>${icon(ic, withText ? 20 : 24)}${withText ? `<span>${label}</span>` : ''}</a>`;
+  // En el móvil, barra flotante solo con iconos y el + (anotar) en medio
+  const plus = `<button type="button" class="tab-plus" data-act="new-refill" aria-label="Anotar repostaje">${icon('mas', 26)}</button>`;
+  const mob = [...TABS.slice(0, 2).map(t => tab(t)), plus, ...TABS.slice(2).map(t => tab(t))].join('');
   const has = !!S.profile?.main;
   document.body.classList.toggle('has-tabs', has);
   return `<header class="top"><div class="top-in">
     <a class="brand" href="#/">${LOGO}<span>${esc(APP_NAME)}</span></a>
-    ${has ? `<nav class="tabs desk" aria-label="Secciones">${links}</nav>` : ''}
+    ${has ? `<nav class="tabs desk" aria-label="Secciones">${TABS.map(t => tab(t, true)).join('')}</nav>` : ''}
     <div class="end">
       <span class="live${S.liveBusy ? ' on' : ''}" id="liveDot" title="Actualizando precios" aria-hidden="true"></span>
+      ${has ? `<button type="button" class="btn primary sm desk-only" data-act="new-refill">${icon('mas', 18)}Anotar</button>` : ''}
       <div class="um" id="um">
         <button type="button" class="avatar" aria-haspopup="true" aria-expanded="false" aria-label="Tu cuenta">${esc(initials(name, S.user?.email))}</button>
         <div class="menu" role="menu">
@@ -158,7 +162,7 @@ export function shell(page, content) {
         </div>
       </div>
     </div>
-  </div></header>${content}${has ? `<nav class="tabs mob" aria-label="Secciones">${links}</nav>` : ''}`;
+  </div></header>${content}${has ? `<nav class="tabs mob" aria-label="Secciones">${mob}</nav>` : ''}`;
 }
 
 /** Mensajes de error comprensibles. */
