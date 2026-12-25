@@ -263,6 +263,7 @@ def principal():
     with ThreadPoolExecutor(4) as p:
         leido = dict(zip(FUENTES, p.map(bajar, FUENTES)))
     datos, est = actualizar(ahora, antes, leido)
+    est["caidas"] = [k for k, v in leido.items() if not v]
     if nube:
         for ident, toca, titulo, texto in pendientes(datos["eventos"], ahora, est["avisados"]):
             try:
@@ -272,7 +273,7 @@ def principal():
                 print(f"aviso {ident}: {e}")
     escribir(DOCS / "datos.json", json.dumps(datos, ensure_ascii=False))
     escribir(DOCS / "estado.json", json.dumps(est, ensure_ascii=False))
-    print(f"{len(datos['eventos'])} eventos; fuentes caídas: {[k for k, v in leido.items() if not v] or 'ninguna'}")
+    print(f"{len(datos['eventos'])} eventos; fuentes caídas: {est['caidas'] or 'ninguna'}")
 
 
 if __name__ == "__main__":
