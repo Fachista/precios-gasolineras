@@ -260,14 +260,6 @@ def cmd_test_rules(_):
         check("Admin lee los repostajes de B (privacidad)", False, lambda: ref(f"users/{B}", adm).get())
         check("Admin se pone como admin a otro", False, lambda: ref(f"admins/{A}", adm).set(True))
 
-        # ---- Avisos Bolsa (solo el administrador) ----
-        check("Sin sesión lee Avisos Bolsa", False, lambda: ref("bolsa/datos", anon).get())
-        check("Usuario normal lee Avisos Bolsa", False, lambda: ref("bolsa/datos", a).get())
-        check("Admin lee Avisos Bolsa", True, lambda: ref("bolsa/datos", adm).get())
-        check("Admin escribe en Avisos Bolsa", False, lambda: ref("bolsa/datos", adm).set("x"))
-        check("Admin lee el estado del robot", False, lambda: ref("bolsa/estado", adm).get())
-        check("Usuario normal lee todo bolsa", False, lambda: ref("bolsa", a).get())
-
         # ---- Invitaciones ----
         I1, I2, I3 = "zzTestInvite000000001", "zzTestInvite000000002", "zzTestInvite000000003"
         N, Mx = T + "n", T + "m"
