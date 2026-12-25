@@ -8,3 +8,6 @@ __pycache__/
 *service-account*.json
 *-firebase-adminsdk-*.json
 privado/
+# Avisos Bolsa: los genera el robot
+bolsa/docs/datos.json
+bolsa/docs/estado.json
