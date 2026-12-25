@@ -1,7 +1,7 @@
 """Avisos Bolsa: qué va a pasar, a qué hora y cómo puede afectar al S&P 500.
 
-python avisos.py          genera docs/datos.json y docs/estado.json (parte del estado local)
-python avisos.py --nube   lo mismo partiendo del estado publicado, y programa los avisos al móvil
+python avisos.py          lee las fuentes y dice qué haría, sin guardar nada
+python avisos.py --nube   guarda los datos en la base privada y programa los avisos al móvil
 python avisos.py --prueba manda un aviso de ejemplo al móvil
 python avisos.py --canal  enseña el nombre del canal (es secreto: quien lo sepa ve los avisos)
 
@@ -10,20 +10,16 @@ Se usa el Python de Precios Gasolineras (firebase-admin y tzdata).
 import hashlib
 import hmac
 import json
-import os
 import re
 import sys
-import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from catalogo import BLS, EVENTOS, clasificar
-from publicar import cuenta, direccion
+from publicar import base, cuenta, direccion
 
-DOCS = Path(__file__).resolve().parent / "docs"
 UTC = timezone.utc
 MADRID = ZoneInfo("Europe/Madrid")
 FUENTES = {
@@ -37,12 +33,6 @@ MESES = ["january", "february", "march", "april", "may", "june", "july", "august
 
 
 # ---------- utilidades ----------
-def escribir(ruta, texto):
-    tmp = ruta.with_name(ruta.name + ".tmp")
-    tmp.write_text(texto, encoding="utf-8")
-    os.replace(tmp, ruta)
-
-
 def nueva_york(dia, hora, minuto):
     """Hora de Nueva York a UTC (cambio: 2.º domingo de marzo, 1.º de noviembre)."""
     marzo, nov = date(dia.year, 3, 8), date(dia.year, 11, 1)
@@ -166,21 +156,6 @@ def leer(nombre, texto):
     return leer_precio(texto)
 
 
-def estado_anterior(nube):
-    if not nube:
-        try:
-            return json.loads((DOCS / "estado.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-    try:
-        with urllib.request.urlopen(direccion() + "/estado.json", timeout=20) as r:
-            return json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
-            return {}
-        raise  # sin estado se perderían fechas y se repetirían avisos: mejor no publicar
-
-
 def juntar_semanas(antes, nuevos, ahora):
     """La semana actual sustituye a la guardada; las anteriores se conservan 35 días."""
     if nuevos:
@@ -259,7 +234,8 @@ def principal():
         return
     nube = "--nube" in sys.argv
     ahora = datetime.now(MADRID)
-    antes = estado_anterior(nube)
+    # Sin estado se repetirían avisos: si la base no responde, falla y no se toca nada.
+    antes = json.loads(base("bolsa/estado").get() or "{}")
     with ThreadPoolExecutor(4) as p:
         leido = dict(zip(FUENTES, p.map(bajar, FUENTES)))
     datos, est = actualizar(ahora, antes, leido)
@@ -271,8 +247,7 @@ def principal():
                 est["avisados"] = (est["avisados"] + [ident])[-200:]
             except OSError as e:  # no se apunta: lo reintenta la próxima vez
                 print(f"aviso {ident}: {e}")
-    escribir(DOCS / "datos.json", json.dumps(datos, ensure_ascii=False))
-    escribir(DOCS / "estado.json", json.dumps(est, ensure_ascii=False))
+        base("bolsa").update({"datos": json.dumps(datos, ensure_ascii=False), "estado": json.dumps(est, ensure_ascii=False)})
     print(f"{len(datos['eventos'])} eventos; fuentes caídas: {est['caidas'] or 'ninguna'}")
 
 

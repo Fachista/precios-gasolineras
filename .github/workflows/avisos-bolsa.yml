@@ -1,6 +1,6 @@
 name: Avisos Bolsa
 
-# Cada hora actualiza https://avisos-bolsa.web.app y deja programados los
+# Cada hora actualiza los datos (privados) de https://avisos-bolsa.web.app y deja programados los
 # avisos al móvil de las próximas 6 horas (así da igual si GitHub se retrasa).
 on:
   schedule:
@@ -38,6 +38,7 @@ jobs:
       - run: python pruebas.py
       - run: python avisos.py --nube
       - run: python publicar.py
+        if: github.event_name != 'schedule'
       - name: Mantener activa la programación
         continue-on-error: true
         env:

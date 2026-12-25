@@ -17,6 +17,7 @@ from pathlib import Path
 API = "https://firebasehosting.googleapis.com/v1beta1"
 CUENTA = Path(r"C:\claude\PreciosGasolineras\privado\service-account.json")
 RAIZ = Path(__file__).resolve().parent
+BASE = "https://precios-gasolineras-dceae-default-rtdb.europe-west1.firebasedatabase.app"
 CARPETA = RAIZ / "docs"
 ELEGIDO = RAIZ / "sitio.txt"
 
@@ -27,7 +28,18 @@ CONFIG = {
             "headers": {
                 "Cache-Control": "no-cache",
                 "X-Content-Type-Options": "nosniff",
-                "X-Robots-Tag": "noindex",
+                "X-Robots-Tag": "noindex, nofollow",
+                "X-Frame-Options": "DENY",
+                "Referrer-Policy": "no-referrer",
+                "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+                "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+                "Content-Security-Policy": (
+                    "default-src 'none'; script-src 'self' https://www.gstatic.com/firebasejs/; style-src 'self'; "
+                    "img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; "
+                    "frame-ancestors 'none'; connect-src 'self' https://www.gstatic.com/firebasejs/ "
+                    "https://identitytoolkit.googleapis.com https://securetoken.googleapis.com "
+                    "https://*.europe-west1.firebasedatabase.app wss://*.europe-west1.firebasedatabase.app"
+                ),
             },
         },
     ],
@@ -58,6 +70,15 @@ def cuenta() -> dict:
 
 def direccion() -> str:
     return f"https://{ELEGIDO.read_text(encoding='utf-8').strip()}.web.app"
+
+
+def base(ruta: str):
+    """Referencia a la base de datos privada."""
+    import firebase_admin
+    from firebase_admin import credentials, db
+    if not firebase_admin._apps:
+        firebase_admin.initialize_app(credentials.Certificate(cuenta()), {"databaseURL": BASE})
+    return db.reference(ruta)
 
 
 def publicar() -> None:
